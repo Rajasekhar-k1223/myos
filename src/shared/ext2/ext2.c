@@ -407,10 +407,11 @@ int ext2_64_read_file(const char* path, void* buf, size_t offset, size_t count) 
         size_t to_copy     = s_block_size - blk_off;
         if (to_copy > (count - bytes_read)) to_copy = count - bytes_read;
 
+        uint32_t n_ptrs = s_block_size / 4;
         uint32_t phys_blk = 0;
         if (blk_index < 12) {
             phys_blk = node.i_block[blk_index];
-        } else if (blk_index < 12 + (s_block_size / 4)) {
+        } else if (blk_index < 12 + n_ptrs) {
             /* Single indirect */
             uint32_t ind_blk = node.i_block[12];
             if (ind_blk != 0) {
@@ -420,6 +421,31 @@ int ext2_64_read_file(const char* path, void* buf, size_t offset, size_t count) 
                         phys_blk = ind_table[blk_index - 12];
                     }
                     kfree64(ind_table);
+                }
+            }
+        } else if (blk_index < 12 + n_ptrs + (n_ptrs * n_ptrs)) {
+            /* Double indirect */
+            uint32_t dind_blk = node.i_block[13];
+            if (dind_blk != 0) {
+                uint32_t dind_idx = blk_index - (12 + n_ptrs);
+                uint32_t l1_idx = dind_idx / n_ptrs;
+                uint32_t l2_idx = dind_idx % n_ptrs;
+
+                uint32_t* dind_table = (uint32_t*)kmalloc64(s_block_size);
+                if (dind_table) {
+                    if (ext2_read_block(dind_blk, dind_table) == BLOCK_OK) {
+                        uint32_t ind_blk = dind_table[l1_idx];
+                        if (ind_blk != 0) {
+                            uint32_t* ind_table = (uint32_t*)kmalloc64(s_block_size);
+                            if (ind_table) {
+                                if (ext2_read_block(ind_blk, ind_table) == BLOCK_OK) {
+                                    phys_blk = ind_table[l2_idx];
+                                }
+                                kfree64(ind_table);
+                            }
+                        }
+                    }
+                    kfree64(dind_table);
                 }
             }
         }

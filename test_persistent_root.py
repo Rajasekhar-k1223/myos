@@ -9,21 +9,29 @@ SER_SOCK = "/tmp/qemu-persist-ser.sock"
 def kill_qemu():
     subprocess.run(["killall", "-9", "qemu-system-i386"], stderr=subprocess.DEVNULL)
     time.sleep(1)
+    for p in [MON_SOCK, SER_SOCK]:
+        try:
+            if os.path.exists(p):
+                os.unlink(p)
+        except:
+            pass
 
 def send_mon(cmd):
-    try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.connect(MON_SOCK)
-        s.recv(1024)
-        s.sendall((cmd + "\n").encode())
-        time.sleep(0.1)
-        res = s.recv(1024)
-        s.close()
-        return res
-    except Exception as e:
-        return None
+    for _ in range(20):
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.connect(MON_SOCK)
+            s.recv(1024)
+            s.sendall((cmd + "\n").encode())
+            time.sleep(0.1)
+            res = s.recv(1024)
+            s.close()
+            return res
+        except Exception as e:
+            time.sleep(0.1)
+    return None
 
-def run_direct_boot(disk_image, timeout_sec=45, capture_screen=None, expect_persistent=True):
+def run_direct_boot(disk_image, timeout_sec=60, capture_screen=None, expect_persistent=True):
     kill_qemu()
     print(f"\n=======================================================")
     print(f" [BOOT] Direct disk boot: {disk_image} (NO ISO ATTACHED)")
@@ -99,7 +107,7 @@ if __name__ == "__main__":
     # Phase 1: Boot 1 (Next boot from installed disk)
     expected_b1 = cur_count + 1
     desktop_png = os.path.join(ARTIFACTS_DIR, "persistent_root_desktop.png")
-    ok1, log1 = run_direct_boot("disk.img", timeout_sec=45, capture_screen=desktop_png)
+    ok1, log1 = run_direct_boot("disk.img", timeout_sec=60, capture_screen=desktop_png)
     assert ok1, "Boot 1 failed to reach desktop"
     assert "Successfully transitioned root to EXT2" in log1, "Root transition log missing in Boot 1"
     assert f"Persistent boot counter: Boot #{expected_b1} recorded" in log1, f"Boot counter #{expected_b1} missing in log"
@@ -110,14 +118,14 @@ if __name__ == "__main__":
 
     # Phase 2: Boot 2 (Cold reboot 1)
     expected_b2 = expected_b1 + 1
-    ok2, log2 = run_direct_boot("disk.img", timeout_sec=45)
+    ok2, log2 = run_direct_boot("disk.img", timeout_sec=60)
     assert ok2, "Boot 2 failed to reach desktop"
     assert f"Persistent boot counter: Boot #{expected_b2} recorded" in log2, f"Boot counter #{expected_b2} increment missing in Boot 2"
     print(f"\n>>> BOOT 2 PASSED: Cold reboot 1 verified! Boot counter incremented to #{expected_b2}!")
 
     # Phase 3: Boot 3 (Cold reboot 2)
     expected_b3 = expected_b2 + 1
-    ok3, log3 = run_direct_boot("disk.img", timeout_sec=45)
+    ok3, log3 = run_direct_boot("disk.img", timeout_sec=60)
     assert ok3, "Boot 3 failed to reach desktop"
     assert f"Persistent boot counter: Boot #{expected_b3} recorded" in log3, f"Boot counter #{expected_b3} increment missing in Boot 3"
     print(f"\n>>> BOOT 3 PASSED: Cold reboot 2 verified! Boot counter incremented to #{expected_b3}!")

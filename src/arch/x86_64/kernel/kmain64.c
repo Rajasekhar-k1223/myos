@@ -21,6 +21,8 @@
 #include "userspace_tests64.h"
 #include "../cpu/ring3.h"
 #include "../drivers/pit64.h"
+#include "../drivers/gfx64.h"
+#include "../drivers/ps2_64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 1. Low-level Serial Initialization */
@@ -49,8 +51,9 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     serial64_printf("[BOOT] ABI Version: %d [VALIDATED]\n", boot_info->version);
     serial64_printf("[BOOT] Flags: 0x%x\n", boot_info->flags);
 
-    /* 3. Initialize Framebuffer Console */
+    /* 3. Initialize Framebuffer Console & Graphics Subsystem */
     fbconsole64_init(boot_info);
+    gfx64_init(boot_info);
     fbconsole64_clear(0x000F172A); /* Dark Slate / Navy background */
     fbconsole64_draw_header("ELSEA OS 1.1.0 (x86-64) – Native UEFI Kernel");
 
@@ -238,9 +241,11 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     syscall64_init();
     fbconsole64_printf("[INIT] 64-Bit System Calls (int 0x80): Ready\n");
 
-    /* 2. Initialize PIT Timer */
+    /* 2. Initialize PIT Timer & PS/2 Input Devices */
     pit64_init(100);
+    ps2_64_init(boot_info->fb_width, boot_info->fb_height);
     fbconsole64_printf("[INIT] 8259 PIC & PIT Timer (100 Hz): Online\n");
+    fbconsole64_printf("[INIT] PS/2 Keyboard & Mouse Input: Online\n");
 
     /* 3. Initialize Process Management & Kernel Idle Task */
     process64_init();

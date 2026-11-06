@@ -25,6 +25,38 @@
 #define SYS_UPTIME    18
 #define SYS_CLEAR     19
 #define SYS_PS        20
+#define SYS_GFX_INFO  21
+#define SYS_GFX_PRESENT 22
+#define SYS_GET_EVENT 23
+
+typedef struct {
+    uint32_t width;
+    uint32_t height;
+    uint32_t pitch;
+    uint32_t bpp;
+    uint32_t format; /* 0 = ARGB8888 */
+} gfx_info_t;
+
+typedef struct {
+    uint32_t x;
+    uint32_t y;
+    uint32_t width;
+    uint32_t height;
+    uint32_t pitch;
+    const void* buffer;
+} gfx_present_t;
+
+#define EVENT_TYPE_KEY_DOWN      1
+#define EVENT_TYPE_KEY_UP        2
+#define EVENT_TYPE_MOUSE_MOVE    3
+#define EVENT_TYPE_MOUSE_BUTTON  4
+
+typedef struct {
+    uint32_t type;
+    uint32_t code;
+    int32_t  param1;
+    int32_t  param2;
+} input_event_t;
 
 typedef struct {
     uint32_t size;
@@ -67,6 +99,9 @@ int sys_exec(const char* path);
 uint64_t sys_uptime(void);
 void sys_clear(void);
 int sys_ps(proc_info_t* buf, int max_entries);
+int sys_gfx_info(gfx_info_t* info);
+int sys_gfx_present(const gfx_present_t* req);
+int sys_get_event(input_event_t* ev);
 
 /* Userspace libc helpers */
 void print(const char* str);
@@ -77,8 +112,12 @@ int strcmp(const char* s1, const char* s2);
 int strncmp(const char* s1, const char* s2, size_t n);
 char* strcpy(char* dest, const char* src);
 char* strncpy(char* dest, const char* src, size_t n);
+char* strcat(char* dest, const char* src);
+char* strchr(const char* s, int c);
 void* memset(void* dest, int val, size_t len);
 void* memcpy(void* dest, const void* src, size_t len);
+void* memmove(void* dest, const void* src, size_t len);
+int memcmp(const void* s1, const void* s2, size_t n);
 
 #endif /* ELSEA_USER64_LIBELSEA64_H */
 

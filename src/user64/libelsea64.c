@@ -106,6 +106,18 @@ int sys_ps(proc_info_t* buf, int max_entries) {
     return (int)syscall2(SYS_PS, (uint64_t)buf, (uint64_t)max_entries);
 }
 
+int sys_gfx_info(gfx_info_t* info) {
+    return (int)syscall1(SYS_GFX_INFO, (uint64_t)info);
+}
+
+int sys_gfx_present(const gfx_present_t* req) {
+    return (int)syscall1(SYS_GFX_PRESENT, (uint64_t)req);
+}
+
+int sys_get_event(input_event_t* ev) {
+    return (int)syscall1(SYS_GET_EVENT, (uint64_t)ev);
+}
+
 /* Helpers */
 size_t strlen(const char* s) {
     size_t len = 0;
@@ -144,6 +156,21 @@ char* strncpy(char* dest, const char* src, size_t n) {
     return ret;
 }
 
+char* strcat(char* dest, const char* src) {
+    char* ret = dest;
+    while (*dest) dest++;
+    while ((*dest++ = *src++)) {}
+    return ret;
+}
+
+char* strchr(const char* s, int c) {
+    while (*s) {
+        if (*s == (char)c) return (char*)s;
+        s++;
+    }
+    return (c == 0) ? (char*)s : 0;
+}
+
 void* memset(void* dest, int val, size_t len) {
     uint8_t* ptr = (uint8_t*)dest;
     while (len--) *ptr++ = (uint8_t)val;
@@ -155,6 +182,30 @@ void* memcpy(void* dest, const void* src, size_t len) {
     const uint8_t* s = (const uint8_t*)src;
     while (len--) *d++ = *s++;
     return dest;
+}
+
+void* memmove(void* dest, const void* src, size_t len) {
+    uint8_t* d = (uint8_t*)dest;
+    const uint8_t* s = (const uint8_t*)src;
+    if (d < s) {
+        while (len--) *d++ = *s++;
+    } else {
+        d += len;
+        s += len;
+        while (len--) *--d = *--s;
+    }
+    return dest;
+}
+
+int memcmp(const void* s1, const void* s2, size_t n) {
+    const uint8_t* p1 = (const uint8_t*)s1;
+    const uint8_t* p2 = (const uint8_t*)s2;
+    while (n--) {
+        if (*p1 != *p2) return *p1 - *p2;
+        p1++;
+        p2++;
+    }
+    return 0;
 }
 
 void print(const char* str) {

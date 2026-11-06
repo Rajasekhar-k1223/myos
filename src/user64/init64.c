@@ -17,10 +17,24 @@ int main(int argc, char* argv[]) {
     /* Create system directories if they don't exist */
     sys_mkdir("/var");
     sys_mkdir("/tmp");
+    sys_mkdir("/etc");
+    sys_mkdir("/etc/elsea");
+
+    /* Ensure desktop default config exists */
+    stat_t cfg_st;
+    if (sys_stat("/etc/elsea/desktop.conf", &cfg_st) != 0) {
+        int cfg_fd = sys_create("/etc/elsea/desktop.conf", 0644);
+        if (cfg_fd >= 0) {
+            const char* default_cfg = "theme=dark\nresolution=1280x800\nscale=100\n";
+            sys_write(cfg_fd, default_cfg, strlen(default_cfg));
+            sys_close(cfg_fd);
+            printf("[INIT64] Created default /etc/elsea/desktop.conf\n");
+        }
+    }
 
     /* Create marker file for persistence verification across cold boots */
     const char* marker_path = "/var/userspace_marker.txt";
-    const char* marker_content = "ELSEA_OS_X86_64_USERSPACE_PERSISTENCE_CONFIRMED\nPID1_ACTIVE=TRUE\n";
+    const char* marker_content = "ELSEA_OS_X86_64_USERSPACE_PERSISTENCE_CONFIRMED\nPID1_ACTIVE=TRUE\nDESKTOP_ACTIVE=TRUE\n";
     
     int fd = sys_create(marker_path, 0644);
     if (fd < 0) {
@@ -38,13 +52,17 @@ int main(int argc, char* argv[]) {
         printf("[INIT64] Verified marker stat: size=%d bytes, inode=%d\n", st.size, st.inode);
     }
 
-    /* Spawn userspace diagnostic shell */
-    printf("[INIT64] Spawning diagnostic shell (/bin/sh64.elf)...\n");
-    int shell_pid = sys_exec("/bin/sh64.elf");
-    if (shell_pid > 0) {
-        printf("[INIT64] Shell launched successfully with PID %d\n", shell_pid);
+    /* Spawn native graphical desktop */
+    printf("[INIT64] Spawning native graphical desktop (/bin/desktop64.elf)...\n");
+    int desktop_pid = sys_exec("/bin/desktop64.elf");
+    if (desktop_pid > 0) {
+        printf("[INIT64] Graphical desktop launched successfully with PID %d\n", desktop_pid);
     } else {
-        printf("[INIT64] Failed to launch /bin/sh64.elf (code %d)\n", shell_pid);
+        printf("[INIT64] Warning: Failed to launch /bin/desktop64.elf (code %d), falling back to shell...\n", desktop_pid);
+        int shell_pid = sys_exec("/bin/sh64.elf");
+        if (shell_pid > 0) {
+            printf("[INIT64] Diagnostic shell launched with PID %d\n", shell_pid);
+        }
     }
 
     /* PID 1 child reaper loop */

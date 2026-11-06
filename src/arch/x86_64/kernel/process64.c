@@ -132,9 +132,15 @@ process64_t* process64_create_user_from_mem(const char* name, const void* elf_da
         return NULL;
     }
 
+    uint64_t old_cr3 = read_cr3();
+    vmm64_switch_pml4(vmm64_get_pml4());
+
     uint64_t entry_point = 0;
     uint64_t stack_top = 0;
     int err = elf64_load(elf_data, size, pml4, &entry_point, &stack_top);
+
+    vmm64_switch_pml4(old_cr3);
+
     if (err != 0) {
         serial64_printf("[PROC64] Error: Failed to load ELF64 for %s (code %d)\n", name, err);
         pmm64_free_frame((uint64_t)pml4);
@@ -197,9 +203,15 @@ process64_t* process64_create_user(const char* name, const char* vfs_path, uint3
         return NULL;
     }
 
+    uint64_t old_cr3 = read_cr3();
+    vmm64_switch_pml4(vmm64_get_pml4());
+
     uint64_t entry_point = 0;
     uint64_t stack_top = 0;
     int err = elf64_load_from_vfs(vfs_path, pml4, &entry_point, &stack_top);
+
+    vmm64_switch_pml4(old_cr3);
+
     if (err != 0) {
         serial64_printf("[PROC64] Error: Failed to load ELF64 from %s (code %d)\n", vfs_path, err);
         pmm64_free_frame((uint64_t)pml4);

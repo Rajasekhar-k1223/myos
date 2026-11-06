@@ -27,6 +27,12 @@
 #define SYS_UPTIME    18
 #define SYS_CLEAR     19
 #define SYS_PS        20
+#define SYS_GFX_INFO  21
+#define SYS_GFX_PRESENT 22
+#define SYS_GET_EVENT 23
+
+#include "../drivers/gfx64.h"
+#include "../drivers/ps2_64.h"
 
 /* Stat structure shared with userspace */
 typedef struct {

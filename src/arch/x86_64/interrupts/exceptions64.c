@@ -5,6 +5,7 @@
 #include "../kernel/syscall64.h"
 #include "../kernel/scheduler64.h"
 #include "../kernel/process64.h"
+#include "../drivers/ps2_64.h"
 
 volatile bool g_expecting_page_fault = false;
 volatile bool g_page_fault_occurred  = false;
@@ -57,6 +58,21 @@ void exception_handler64(registers64_t* regs) {
     /* Handle PIT Timer Tick (Vector 32 / IRQ 0) */
     if (regs->int_no == 32) {
         scheduler64_tick(regs);
+        return;
+    }
+
+    /* Handle PS/2 Keyboard (Vector 33 / IRQ 1) */
+    if (regs->int_no == 33) {
+        kbd64_irq_handler();
+        outb(0x20, 0x20);
+        return;
+    }
+
+    /* Handle PS/2 Mouse (Vector 44 / IRQ 12) */
+    if (regs->int_no == 44) {
+        mouse64_irq_handler();
+        outb(0xA0, 0x20);
+        outb(0x20, 0x20);
         return;
     }
 

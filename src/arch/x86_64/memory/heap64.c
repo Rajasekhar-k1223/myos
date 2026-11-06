@@ -8,7 +8,7 @@
 #endif
 
 #define HEAP64_START_VIRT   0x0000000002000000ULL /* 32 MiB virtual address */
-#define HEAP64_INITIAL_PAGES 256                  /* 1 MiB initial heap */
+#define HEAP64_INITIAL_PAGES 2048                 /* 8 MiB initial heap */
 #define HEAP64_MAX_PAGES     4096                 /* 16 MiB max heap */
 #define HEAP64_MAGIC         0x48454150           /* "HEAP" */
 

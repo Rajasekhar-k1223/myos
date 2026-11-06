@@ -568,6 +568,62 @@ void syscall64_handler(registers64_t* regs) {
             break;
         }
 
+        case SYS_GFX_INFO: {
+            elsea_gfx_info_t* u_info = (elsea_gfx_info_t*)regs->rdi;
+            elsea_gfx_info_t kinfo;
+            gfx64_get_info(&kinfo);
+
+            if (is_user_call) {
+                if (copy_to_user64(u_info, &kinfo, sizeof(kinfo)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(u_info, &kinfo, sizeof(kinfo));
+            }
+            regs->rax = 0;
+            break;
+        }
+
+        case SYS_GFX_PRESENT: {
+            const elsea_gfx_present_t* u_req = (const elsea_gfx_present_t*)regs->rdi;
+            elsea_gfx_present_t kreq;
+
+            if (is_user_call) {
+                if (copy_from_user64(&kreq, u_req, sizeof(kreq)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(&kreq, u_req, sizeof(kreq));
+            }
+
+            int ret = gfx64_present(&kreq, is_user_call);
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_GET_EVENT: {
+            elsea_input_event_t* u_ev = (elsea_input_event_t*)regs->rdi;
+            elsea_input_event_t kev;
+            bool got = ps2_64_pop_event(&kev);
+            if (!got) {
+                regs->rax = 0;
+                break;
+            }
+
+            if (is_user_call) {
+                if (copy_to_user64(u_ev, &kev, sizeof(kev)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(u_ev, &kev, sizeof(kev));
+            }
+            regs->rax = 1;
+            break;
+        }
+
         default:
             serial64_printf("[SYSCALL64] Unknown Syscall %d from PID %d!\n", sys_num, cur ? cur->pid : 0);
             regs->rax = (uint64_t)-38; /* -ENOSYS */
