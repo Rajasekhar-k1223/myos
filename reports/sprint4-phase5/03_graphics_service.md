@@ -55,3 +55,4 @@ for (uint32_t row = 0; row < h; row++) {
 }
 ```
 This design achieves 60+ FPS blit throughput in QEMU software emulation without incurring kernel-mode lock contention.
+

@@ -232,3 +232,4 @@ void mouse64_irq_handler(void) {
         }
     }
 }
+

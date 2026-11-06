@@ -52,3 +52,4 @@ int sys_get_event(ps2_event_t* ev);
 In `/bin/desktop64.elf`, `desktop_poll_events()` drains all pending kernel events:
 - Mouse packets update LVGL mouse indev coordinates and button state.
 - Key events are forwarded to the focused LVGL keypad indev object or text area.
+

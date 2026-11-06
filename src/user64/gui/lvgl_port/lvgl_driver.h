@@ -12,3 +12,4 @@ int32_t lvgl_driver_get_mouse_x(void);
 int32_t lvgl_driver_get_mouse_y(void);
 
 #endif /* ELSEA_USER64_LVGL_DRIVER_H */
+

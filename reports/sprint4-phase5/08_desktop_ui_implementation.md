@@ -38,3 +38,4 @@ resolution=1280x800
 scale=100
 ```
 If the configuration file is present, the shell parses settings dynamically. If absent, safe defaults are automatically loaded and written to disk.
+

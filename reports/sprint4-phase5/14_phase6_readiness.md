@@ -34,3 +34,4 @@ The following items were strictly kept out of scope per engineering directives:
 ## 4. Entry Criteria for Subsequent Phases
 
 With the native 64-bit desktop foundation verified and certified, the operating system possesses a complete, secure, and performant user interface foundation suitable for advanced userspace utilities, toolchains, and hardware enablement in upcoming releases.
+

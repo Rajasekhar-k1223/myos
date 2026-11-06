@@ -45,3 +45,4 @@ Because the compositor runs entirely in Ring 3:
 1. Paging protections prevent corrupt compositor state from writing to kernel memory or other processes.
 2. Even if a malformed application event occurs, hardware memory protection traps the fault within userspace, keeping the kernel alive.
 3. User events (keystrokes, mouse clicks) are sanitized before being passed to window objects.
+

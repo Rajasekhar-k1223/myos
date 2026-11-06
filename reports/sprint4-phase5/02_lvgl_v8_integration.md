@@ -63,3 +63,4 @@ The resulting executable `/bin/desktop64.elf` statically bundles LVGL v8:
 - `.data` size: 376 B
 - `.bss` size: ~4.6 MB (4 MB internal LVGL TLSF heap + display draw buffer)
 - Memory fault rate: 0 page faults during normal rendering and window drag operations.
+

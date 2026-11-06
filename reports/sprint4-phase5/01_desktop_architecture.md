@@ -101,3 +101,4 @@ For this first milestone, the desktop shell, window manager, compositor, and ini
 In subsequent phases (Sprint 4 Phase 6), this architecture will cleanly partition into:
 - `/bin/compositor64.elf`: Dedicated Wayland/Surface compositor process.
 - `/bin/terminal64.elf`, `/bin/filemanager64.elf`, etc.: Independent client processes communicating with the compositor via kernel IPC message queues or shared surface mappings.
+

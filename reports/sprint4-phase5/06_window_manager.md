@@ -36,3 +36,4 @@ static void win_close_cb(lv_event_t* e) {
 }
 ```
 All child widgets (labels, buttons, text areas, lists) are automatically recursively reclaimed within the 4 MiB internal heap, preventing resource leaks.
+

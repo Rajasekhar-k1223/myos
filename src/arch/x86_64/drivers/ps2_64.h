@@ -24,3 +24,4 @@ void ps2_64_push_event(const elsea_input_event_t* ev);
 void ps2_64_get_mouse_state(int32_t* out_x, int32_t* out_y, uint8_t* out_btns);
 
 #endif /* ELSEA_X86_64_PS2_64_H */
+

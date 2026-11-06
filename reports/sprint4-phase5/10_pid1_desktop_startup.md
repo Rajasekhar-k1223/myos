@@ -29,3 +29,4 @@ PID 1 enters its main supervisory event loop:
 - Periodically calls `sys_wait(&status)` to reap terminated or faulted child processes, preventing zombie task accumulation.
 - If `/bin/desktop64.elf` exits unexpectedly (due to an unhandled exception or user exit), PID 1 reaps the process and can automatically restart the desktop shell after a brief cooldown.
 - Maintains continuous uptime and system stability across multiple user sessions.
+

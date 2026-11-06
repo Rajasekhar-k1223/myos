@@ -30,3 +30,4 @@ This document formally certifies the successful completion of **Sprint 4 Phase 5
    `persistent_root_desktop.png` (1024x768, PNG RGB)
 3. **Certification Artifact**:
    `sprint4_phase5_desktop_certification.md`
+

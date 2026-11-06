@@ -27,3 +27,4 @@ void gfx64_get_info(elsea_gfx_info_t* out_info);
 int gfx64_present(const elsea_gfx_present_t* req, bool is_user_call);
 
 #endif /* ELSEA_X86_64_GFX64_H */
+

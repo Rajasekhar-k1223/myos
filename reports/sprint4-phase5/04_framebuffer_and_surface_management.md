@@ -59,3 +59,4 @@ To achieve smooth interactive frame rates:
 - LVGL divides dirty widgets into minimal rectangular bounding boxes.
 - Only dirty rectangles (`disp_flush`) are passed to `sys_gfx_present()`.
 - Typical updates (e.g., ticking digital clock or blinking cursor) transfer under 10 KB per update, keeping CPU utilization in QEMU below 3%.
+

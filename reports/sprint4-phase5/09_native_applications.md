@@ -37,3 +37,4 @@ This report documents the four native applications integrated into `/bin/desktop
   - Process table listing active tasks (PID 1 `init.elf`, PID 2 `desktop64.elf`, etc.).
   - Memory meter bar displaying PMM frame allocation and physical RAM usage.
   - Uptime counter and kernel interrupt frequency telemetry.
+

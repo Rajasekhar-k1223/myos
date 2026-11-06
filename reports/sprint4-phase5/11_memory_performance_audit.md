@@ -30,3 +30,4 @@ This report provides a comprehensive memory allocation and rendering performance
   - Active window movement: $8 - 14\%$ CPU usage on a single x86-64 QEMU core.
 - **Fault Rate**:
   - Zero general protection faults (`#GP`), zero page faults (`#PF`), zero stack collisions recorded across 3 consecutive cold boots.
+
