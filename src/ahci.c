@@ -301,3 +301,39 @@ int ahci_write(uint32_t lba, uint32_t count, void* buf) {
     if (!primary_port) return 0;
     return ahci_write_sector(primary_port, lba, 0, count, (uint16_t*)buf);
 }
+
+int ahci_flush(void) {
+    if (!primary_port) return 0;
+    HBA_PORT* port = primary_port;
+    port->is = (uint32_t)-1;
+    int slot = find_cmdslot(port);
+    if (slot == -1) return 0;
+
+    HBA_CMD_HEADER* cmdheader = (HBA_CMD_HEADER*)port->clb;
+    cmdheader += slot;
+    cmdheader->cfl = sizeof(FIS_REG_H2D)/sizeof(uint32_t);
+    cmdheader->w = 0;
+    cmdheader->prdtl = 0;
+
+    HBA_CMD_TBL* cmdtbl = (HBA_CMD_TBL*)cmdheader->ctba;
+    memset(cmdtbl, 0, sizeof(HBA_CMD_TBL));
+
+    FIS_REG_H2D* cmdfis = (FIS_REG_H2D*)(&cmdtbl->cfis);
+    cmdfis->fis_type = FIS_TYPE_REG_H2D;
+    cmdfis->c = 1;
+    cmdfis->command = 0xE7; // ATA FLUSH CACHE
+    cmdfis->device = 1 << 6; // LBA mode
+
+    int spin = 0;
+    while ((port->tfd & (0x80 | 0x08)) && spin < 1000000) spin++;
+
+    port->ci = 1 << slot;
+    int timeout = 0x1000000;
+    while (timeout-- > 0) {
+        if ((port->ci & (1 << slot)) == 0) break;
+        if (port->is & HBA_PxIS_TFES) return 0;
+    }
+    if (timeout <= 0) return 0;
+    if (port->is & HBA_PxIS_TFES) return 0;
+    return 1;
+}

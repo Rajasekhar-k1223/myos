@@ -9,3 +9,6 @@ isodir/
 *.o
 *.bin
 *.elf
+*.ppm
+*.sock
+/tmp/

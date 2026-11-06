@@ -20,5 +20,6 @@ typedef struct nvme_bar0 {
 void nvme_init(void);
 int  nvme_read_sector(uint64_t lba, void* buf);
 int  nvme_write_sector(uint64_t lba, const void* buf);
+int  nvme_flush(void);
 
 #endif

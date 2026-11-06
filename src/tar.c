@@ -31,6 +31,22 @@ void tar_init(uint32_t address) {
     tar_address = address;
 }
 
+uint32_t tar_get_base_address(void) {
+    return tar_address;
+}
+
+size_t tar_get_archive_size(void) {
+    if (!tar_address) return 0;
+    uint32_t cur = tar_address;
+    while (1) {
+        tar_header_t* header = (tar_header_t*)cur;
+        if (header->name[0] == '\0') break;
+        uint32_t size = parse_octal(header->size, 11);
+        cur += ((size + 511) / 512 + 1) * 512;
+    }
+    return (size_t)(cur - tar_address);
+}
+
 void tar_ls(void) {
     if (!tar_address) {
         terminal_writestring("No virtual pendrive (RAM Disk) found.\n");

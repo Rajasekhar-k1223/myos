@@ -65,6 +65,13 @@ void terminal_cursor_show(int visible) {
     // Hardware cursor is not available in VESA mode. We would need to draw a block manually.
 }
 
+void __assert_fail(const char * assertion, const char * file, unsigned int line, const char * function) {
+    terminal_printf("ASSERTION FAILED: %s at %s:%d in %s\n", assertion, file, line, function);
+    while (1) {
+        asm volatile("cli; hlt");
+    }
+}
+
 void terminal_setpos(uint32_t row, uint32_t col) {
     term_row = row;
     term_col = col;
@@ -626,6 +633,11 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
                 (void)det;
             }
         }
+        /* Unified Storage Subsystem Verification Suite */
+        {
+            extern int run_storage_verification_tests(void);
+            run_storage_verification_tests();
+        }
     }
 
 
@@ -753,7 +765,7 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
                     vesa_swap_buffers();
                     gif_splash_reset_tick();
                 }
-                if (keyboard_has_key()) gif_splash_stop();
+                if (keyboard_has_key() || (inb(0x3F8 + 5) & 1)) gif_splash_stop();
             }
         } else if (using_bsp) {
             while (bsplash_is_playing()) {
@@ -764,7 +776,7 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
                     vesa_swap_buffers();
                     bsplash_reset_tick();
                 }
-                if (keyboard_has_key()) bsplash_stop();
+                if (keyboard_has_key() || (inb(0x3F8 + 5) & 1)) bsplash_stop();
             }
         } else {
             /* No splash file — show brief text splash */
@@ -781,7 +793,7 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
                 vesa_swap_buffers();
                 uint32_t t0=pit_get_ticks();
                 while(pit_get_ticks()-t0 < 200) {
-                    if (keyboard_has_key()) break;
+                    if (keyboard_has_key() || (inb(0x3F8 + 5) & 1)) break;
                 }
             }
         }
@@ -803,6 +815,9 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         extern void uhci_poll(void);
         uhci_poll();
 
-        __asm__ volatile("hlt");
+        extern void serial_poll_input(void);
+        serial_poll_input();
+
+        __asm__ volatile("sti; hlt");
     }
 }

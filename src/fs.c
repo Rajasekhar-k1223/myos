@@ -33,8 +33,7 @@ void fs_format(void) {
 int fs_init(void) {
     ata_read_sector(1, (uint8_t*)&sb);
     if (strncmp(sb.magic, FS_MAGIC, 4) != 0) {
-        fs_format();
-        return 0; // Formatted fresh
+        return 0; // Not formatted with custom fs
     }
     return 1; // Loaded existing
 }

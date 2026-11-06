@@ -177,3 +177,15 @@ int nvme_write_sector(uint64_t lba, const void* buf) {
     nvme_ring_sq_doorbell(1, iosq_tail);
     return nvme_wait_cq(iocq_base, &iocq_head, &iocq_phase, NVME_QUEUE_DEPTH);
 }
+
+int nvme_flush(void) {
+    if (!nvme_ready) return 0;
+    nvme_cmd_t cmd;
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.cdw[0] = 0x00 | ((uint32_t)cmd_id++ << 16); /* NVM Flush */
+    cmd.cdw[1] = 1; /* Namespace ID = 1 */
+    memcpy(&iosq_base[iosq_tail], &cmd, sizeof(cmd));
+    iosq_tail = (iosq_tail + 1) % NVME_QUEUE_DEPTH;
+    nvme_ring_sq_doorbell(1, iosq_tail);
+    return nvme_wait_cq(iocq_base, &iocq_head, &iocq_phase, NVME_QUEUE_DEPTH);
+}

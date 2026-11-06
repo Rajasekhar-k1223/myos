@@ -123,5 +123,6 @@ typedef struct tagHBA_MEM {
 void ahci_init(void);
 int ahci_read(uint32_t lba, uint32_t count, void* buf);
 int ahci_write(uint32_t lba, uint32_t count, void* buf);
+int ahci_flush(void);
 
 #endif

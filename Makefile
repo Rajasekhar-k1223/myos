@@ -1,6 +1,6 @@
 CC      = gcc -m32
 AS      = gcc -m32
-CFLAGS  = -m32 -std=gnu99 -ffreestanding -O0 -g -Wall -Wextra -Isrc -Ilvgl -fno-pie -fno-pic -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
+CFLAGS  = -m32 -std=gnu99 -ffreestanding -O0 -g -Wall -Wextra -Isrc -Isrc/storage -Isrc/installer_engine -Ilvgl -fno-pie -fno-pic -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0
 LDFLAGS = -m32 -T src/linker.ld -nostdlib -no-pie -Wl,--build-id=none
 
 SRCS_C = src/kernel.c src/gdt.c src/idt.c src/keyboard.c \
@@ -8,7 +8,10 @@ SRCS_C = src/kernel.c src/gdt.c src/idt.c src/keyboard.c \
          src/kheap.c src/pit.c src/rtc.c src/shell.c src/tar.c \
          src/task.c src/tss.c src/syscall.c src/user.c \
          src/vesa.c src/bmp.c src/mouse.c src/wm.c src/nk_backend.c \
-         src/snake.c src/calc.c src/installer.c src/clock.c src/wallpaper.c \
+         src/snake.c src/calc.c src/installer.c src/installer_nav.c \
+         src/storage/storage.c src/storage/storage_ata.c src/storage/storage_ahci.c src/storage/storage_nvme.c src/storage/partition_table.c src/storage/storage_test.c \
+         src/installer_engine/installer_engine.c src/installer_engine/installation_logger.c src/installer_engine/disk_manager.c src/installer_engine/partition_manager.c src/installer_engine/filesystem_installer.c src/installer_engine/kernel_installer.c src/installer_engine/initrd_installer.c src/installer_engine/bootloader_installer.c src/installer_engine/bootloader_payload.c \
+         src/installer_step1.c src/installer_step2.c src/installer_step3.c src/installer_step4.c src/installer_step5.c src/installer_step6.c src/installer_step7.c src/installer_step8.c src/installer_step9.c src/installer_step10.c src/installer_step11.c src/installer_step12.c src/installer_step13.c src/installer_step14.c src/installer_step15.c src/installer_step16.c src/installer_step17.c src/installer_step18.c src/installer_step19.c src/clock.c src/wallpaper.c \
          src/paint.c src/ata.c src/fs.c src/fat16.c src/explorer.c src/speaker.c \
          src/minesweeper.c src/settings.c src/elf.c src/pci.c src/rtl8139.c \
          src/ethernet.c src/arp.c src/ipv4.c src/ipv6.c src/icmp.c src/sb16.c src/uhci.c \
@@ -101,8 +104,7 @@ elsea.bin: $(OBJS) src/linker.ld
 	$(CC) $(LDFLAGS) $(OBJS) -o $@ -lgcc
 
 disk.img:
-	dd if=/dev/zero of=disk.img bs=512 count=65536
-	mkfs.fat -F 16 -n "ELSEAOS" disk.img
+	dd if=/dev/zero of=disk.img bs=1M count=512
 
 ext2_disk.img:
 	dd if=/dev/zero of=ext2_disk.img bs=512 count=65536
@@ -160,13 +162,16 @@ elsea.iso: elsea.bin disk.img hello.elf initrd/c4.elf initrd/test_pipe.elf initr
 	mkdir -p isodir/boot/grub
 	cp elsea.bin isodir/boot/elsea.bin
 	cp grub/grub.cfg isodir/boot/grub/grub.cfg
+	mkdir -p initrd/boot
+	cp elsea.bin initrd/boot/elsea.bin
+	mkdir -p initrd/boot/grub/i386-pc
+	cp /usr/lib/grub/i386-pc/*.mod initrd/boot/grub/i386-pc/
 	cd initrd && tar -cvf ../isodir/boot/initrd.tar \
 	    --exclude='bsplash_*.bin' \
 	    --exclude='gif_splash.bin' \
 	    .
 	grub-mkrescue -o elsea.iso isodir \
 	    --modules="normal part_gpt part_msdos fat iso9660 multiboot2 search" 2>&1
-	truncate -s 2G elsea.iso
 
 run: elsea.iso disk.img ext2_disk.img nvme_disk.img
 	qemu-system-i386 -m 2048M -cdrom elsea.iso \

@@ -1,3 +1,4 @@
+#define NO_LVGL_IN_INSTALLER_H 1
 #include "installer.h"
 #include "kernel.h"
 #include "wm.h"
@@ -64,7 +65,7 @@ static int   full_name_len    = 0;
 static int   ai_enabled       = 1;
 static int   telemetry_enabled= 0;
 static float install_progress = 0.0f;
-static int   selected_lang    = 0;
+int   selected_lang    = 0;
 static int   selected_kbd     = 0;
 static int   selected_tz      = 18;
 static int   license_accepted = 0;
@@ -137,7 +138,7 @@ static int   priv_diagnostics = 1;
 
 /* live UI label handles (updated every frame) */
 static void* g_status_lbl = (void*)0;  /* header clock/wifi label */
-static void* g_installer_win = (void*)0;
+void* g_installer_win = (void*)0;
 static void* g_lang_dd = (void*)0;
 static void* g_kbd_dd = (void*)0;
 
@@ -149,11 +150,9 @@ static void next_btn_event_cb(void* e) {
         selected_lang = lv_dropdown_get_selected(g_lang_dd);
         selected_kbd = lv_dropdown_get_selected(g_kbd_dd);
         
-        // Hide window instead of deleting to avoid crash
-        extern void lv_obj_add_flag(void*, int);
-        lv_obj_add_flag(g_installer_win, 1 /* LV_OBJ_FLAG_HIDDEN */);
-        
-        current_step = 1;
+        // We will hide the window inside installer_goto_step
+        extern void installer_goto_step(int);
+        installer_goto_step(1);
     }
 }
 
@@ -212,9 +211,10 @@ void installer_lvgl_init(void) {
     extern void* indev_keypad;
     void* group = lv_group_create();
     lv_group_set_default(group);
-    if (indev_keypad) {
-        lv_indev_set_group(indev_keypad, group);
-    }
+    /* Do NOT assign indev_keypad to any group here.
+     * Assigning a KEYPAD indev to a group causes LVGL to send key events
+     * to focused widgets, which auto-opens dropdown lists on Enter.
+     * Each step screen assigns the group itself when it's ready. */
 
     void* disp = lv_disp_get_default();
     void* scr = lv_disp_get_scr_act(disp);
@@ -545,13 +545,17 @@ void installer_lvgl_init(void) {
     extern void lv_obj_add_event_cb(void*, void*, int, void*);
     lv_obj_add_event_cb(next_btn, next_btn_event_cb, 2 /* LV_EVENT_CLICKED */, (void*)0);
     
-    // Add interactive objects to the default input group for keyboard navigation
+    // Add only the Next button to the keyboard group.
+    // Dropdowns must NOT be in the group — being in an encoder group causes
+    // LVGL to "activate" them on focus, which opens the list automatically.
     extern void* lv_group_get_default(void);
     void* def_group = lv_group_get_default();
     if (def_group) {
-        lv_group_add_obj(def_group, lang_dd);
-        lv_group_add_obj(def_group, kbd_dd);
+        // Only add next_btn — dropdowns must NOT be in the encoder group
+        // because LVGL auto-activates focused items, which opens the list.
         lv_group_add_obj(def_group, next_btn);
+        extern void lv_group_set_editing(void*, bool);
+        lv_group_set_editing(def_group, false);
     }
 }
 
@@ -628,8 +632,8 @@ void installer_render_frame(void) {
         }
     }
 
-    // Step 0 (Welcome) is rendered entirely by LVGL — skip Nuklear to avoid double window
-    if (current_step == 0) {
+    // Bypass all Nuklear rendering entirely — everything is LVGL now!
+    if (1) {
         nk_elseaos_process_input(); // still consume input so events don't queue up
         extern void lv_obj_invalidate(void*);
         extern void lv_refr_now(void*);

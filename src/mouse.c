@@ -16,6 +16,16 @@ int32_t mouse_get_x(void) { return mouse_x; }
 int32_t mouse_get_y(void) { return mouse_y; }
 uint8_t mouse_get_buttons(void) { return mouse_buttons; }
 
+void mouse_set_state(int x, int y, uint8_t btns) {
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x > 1023) x = 1023;
+    if (y > 767) y = 767;
+    mouse_x = x;
+    mouse_y = y;
+    mouse_buttons = btns;
+}
+
 void mouse_handler_inject(int rel_x, int rel_y, int z_delta, uint8_t buttons) {
     mouse_buttons = buttons;
     mouse_x += rel_x;
