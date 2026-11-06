@@ -27,3 +27,4 @@ The automated test harness [`test_uefi_hardening.py`](file:///home/ubuntu/myos/t
 | Context Switch Quantum | 20 milliseconds | 2 PIT Channel 0 ticks (100 Hz timer frequency) |
 | System Memory Allocation | 30,409 free frames | 118 MiB available physical memory |
 | Memory Leak After Stress Creation | 0 frames leaked | Verified before/after process allocation cycles |
+

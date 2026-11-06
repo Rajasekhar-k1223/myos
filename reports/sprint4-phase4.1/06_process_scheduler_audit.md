@@ -54,3 +54,4 @@ As specified in Sprint 4 constraints:
 - The scheduler is strictly **single-core (UP)**.
 - Symmetric Multiprocessing (SMP) is not implemented in this phase.
 - All process table operations execute with interrupts disabled or within interrupt handlers, eliminating multi-core lock contention.
+

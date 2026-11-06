@@ -78,3 +78,4 @@ In-kernel Test 04 (`userspace_tests64.c`):
 - `[PASS]` Integer overflow address (`0xFFFFFFFFFFFFFFF0 + 32`) returns `-EFAULT` (-14).
 - `[PASS]` Invalid file descriptor (`999`) returns `-EBADF` (-9).
 - `[PASS]` Out-of-range syscall (`9999`) returns `-ENOSYS` (-38).
+

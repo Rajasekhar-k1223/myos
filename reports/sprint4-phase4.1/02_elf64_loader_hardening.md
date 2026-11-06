@@ -82,3 +82,4 @@ In-kernel Test Fixture Suite (Tests 01, 02, and 03 in `userspace_tests64.c`):
 - `[PASS]` W+X segment rejected (`ELF64_ERR_WX`)
 - `[PASS]` `PT_DYNAMIC` segment rejected (`ELF64_ERR_TYPE`)
 - `[PASS]` Entry point outside segment rejected (`ELF64_ERR_ENTRY`)
+

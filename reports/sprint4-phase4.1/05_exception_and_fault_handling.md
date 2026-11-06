@@ -46,3 +46,4 @@ Ring 3 instructions attempting to alter CPU state are trapped by hardware before
 3. `lidt` / `lgdt`: Generates `#GP`. Trapped and terminated.
 4. `mov %cr3, %rax` / `mov %rax, %cr3`: Generates `#GP`. Trapped and terminated.
 5. In all cases, the kernel state is untouched and unrelated tasks continue executing.
+
