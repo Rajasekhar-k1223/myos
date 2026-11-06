@@ -3,6 +3,7 @@
 #include "kernel.h"
 #include "task.h"
 #include "elf.h"
+#include "vfs.h"
 #include "fat16.h"
 #include "pmm.h"
 #include "paging.h"
@@ -26,6 +27,7 @@ struct open_file {
     const uint8_t* ptr;
     size_t size;
     size_t offset;
+    int vfs_fd;
 };
 static struct open_file open_files[16] = {0};
 
@@ -69,8 +71,15 @@ static void syscall_handler(struct registers* regs) {
             uint8_t*    buf      = (uint8_t*)regs->ecx;
             uint32_t    max_size = regs->edx;
             if (!name || !buf) { regs->eax = (uint32_t)-1; break; }
-            int n = fat16_read_file(name, buf, max_size);
-            regs->eax = (uint32_t)n;
+            int fd = vfs_open(name, 0);
+            if (fd >= 0) {
+                int n = vfs_read(fd, buf, max_size);
+                vfs_close(fd);
+                regs->eax = (uint32_t)n;
+            } else {
+                int n = fat16_read_file(name, buf, max_size);
+                regs->eax = (uint32_t)n;
+            }
             break;
         }
         case 5: { // sys_write_file(name, buf, size) -> bytes_written
@@ -78,7 +87,10 @@ static void syscall_handler(struct registers* regs) {
             const uint8_t*  buf  = (const uint8_t*)regs->ecx;
             uint32_t        size = regs->edx;
             if (!name || !buf) { regs->eax = (uint32_t)-1; break; }
-            int n = fat16_write_file(name, buf, size);
+            int n = vfs_create_file(name, buf, size);
+            if (n < 0) {
+                n = fat16_write_file(name, buf, size);
+            }
             regs->eax = (uint32_t)n;
             break;
         }
@@ -132,6 +144,18 @@ static void syscall_handler(struct registers* regs) {
                 }
             }
             if (fd == -1) { regs->eax = -1; break; }
+
+            int vfd = vfs_open(path, (int)regs->ecx);
+            if (vfd >= 0) {
+                open_files[fd].used = 1;
+                open_files[fd].is_pipe = 0;
+                open_files[fd].vfs_fd = vfd;
+                open_files[fd].ptr = NULL;
+                open_files[fd].size = 0;
+                open_files[fd].offset = 0;
+                regs->eax = fd;
+                break;
+            }
             
             size_t file_size;
             void* ptr = tar_get_file(path, &file_size);
@@ -142,6 +166,7 @@ static void syscall_handler(struct registers* regs) {
             
             open_files[fd].used = 1;
             open_files[fd].is_pipe = 0;
+            open_files[fd].vfs_fd = -1;
             open_files[fd].ptr = (const uint8_t*)ptr;
             open_files[fd].size = file_size;
             open_files[fd].offset = 0;
@@ -163,6 +188,11 @@ static void syscall_handler(struct registers* regs) {
                 regs->eax = pipe_read(open_files[fd].pipe_ptr, buf, count);
                 break;
             }
+
+            if (open_files[fd].vfs_fd >= 0) {
+                regs->eax = vfs_read(open_files[fd].vfs_fd, buf, count);
+                break;
+            }
             
             size_t remain = open_files[fd].size - open_files[fd].offset;
             size_t to_read = (count < remain) ? count : remain;
@@ -180,6 +210,10 @@ static void syscall_handler(struct registers* regs) {
                 if (open_files[fd].is_pipe) {
                     if (open_files[fd].pipe_read_end) pipe_close_read(open_files[fd].pipe_ptr);
                     else pipe_close_write(open_files[fd].pipe_ptr);
+                }
+                if (open_files[fd].vfs_fd >= 0) {
+                    vfs_close(open_files[fd].vfs_fd);
+                    open_files[fd].vfs_fd = -1;
                 }
                 open_files[fd].used = 0;
                 regs->eax = 0;
@@ -317,8 +351,10 @@ static void syscall_handler(struct registers* regs) {
                 regs->eax = pipe_write(open_files[fd].pipe_ptr, buf, count);
                 break;
             }
-            // Cannot write to TAR files, so if it's a file, just fail or return 0 for now.
-            // Unless it's a pipe.
+            if (open_files[fd].vfs_fd >= 0) {
+                regs->eax = vfs_write(open_files[fd].vfs_fd, buf, count);
+                break;
+            }
             regs->eax = -1;
             break;
         }

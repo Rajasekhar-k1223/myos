@@ -1,5 +1,6 @@
 #include "elf.h"
 #include "tar.h"
+#include "vfs.h"
 #include "paging.h"
 #include "pmm.h"
 #include "string.h"
@@ -8,11 +9,15 @@
 
 // ─── Dynamic Linking Helpers ───────────────────────────────────────────────────
 static void load_shared_library(const char* libname, uint32_t load_base) {
-    size_t sz;
-    const uint8_t* lib_data = (const uint8_t*)tar_get_file(libname, &sz);
-    if (!lib_data) return;
+    size_t sz = 0;
+    int is_malloc = 0;
+    uint8_t* lib_data = NULL;
+    if (vfs_read_all(libname, &lib_data, &sz, &is_malloc) != 0 || !lib_data) return;
     Elf32_Ehdr* hdr = (Elf32_Ehdr*)lib_data;
-    if (hdr->e_ident_mag != ELF_MAGIC) return;
+    if (hdr->e_ident_mag != ELF_MAGIC) {
+        if (is_malloc) vfs_free_read_all(lib_data, is_malloc);
+        return;
+    }
     Elf32_Phdr* phdrs = (Elf32_Phdr*)(lib_data + hdr->e_phoff);
     for (int i=0; i<hdr->e_phnum; i++) {
         if (phdrs[i].p_type == PT_LOAD) {
@@ -42,7 +47,10 @@ static void load_shared_library(const char* libname, uint32_t load_base) {
             break;
         }
     }
-    if (!dyn) return;
+    if (!dyn) {
+        if (is_malloc) vfs_free_read_all(lib_data, is_malloc);
+        return;
+    }
 
     uint32_t jmprel_off = 0, pltrelsz = 0;
     uint32_t pltgot_va = 0;
@@ -67,7 +75,10 @@ static void load_shared_library(const char* libname, uint32_t load_base) {
     }
 
     /* Now resolve the library's own PLT entries against itself (self-contained). */
-    if (!jmprel_off || !pltrelsz) return;
+    if (!jmprel_off || !pltrelsz) {
+        if (is_malloc) vfs_free_read_all(lib_data, is_malloc);
+        return;
+    }
     Elf32_Rel* rels = (Elf32_Rel*)(lib_data + jmprel_off);
     int count = (int)(pltrelsz / sizeof(Elf32_Rel));
 
@@ -77,7 +88,10 @@ static void load_shared_library(const char* libname, uint32_t load_base) {
         if (d->d_tag == DT_SYMTAB) symtab_off = d->d_un.d_ptr;
         if (d->d_tag == DT_STRTAB) strtab_off = d->d_un.d_ptr;
     }
-    if (!symtab_off || !strtab_off) return;
+    if (!symtab_off || !strtab_off) {
+        if (is_malloc) vfs_free_read_all(lib_data, is_malloc);
+        return;
+    }
 
     Elf32_Sym* symtab = (Elf32_Sym*)(lib_data + symtab_off);
     const char* strtab = (const char*)(lib_data + strtab_off);
@@ -92,12 +106,15 @@ static void load_shared_library(const char* libname, uint32_t load_base) {
             (void)strtab; /* strtab available for debugging if needed */
         }
     }
+
+    if (is_malloc) vfs_free_read_all(lib_data, is_malloc);
 }
 
 static uint32_t find_sym_in_lib(const char* libname, const char* sym_name, uint32_t load_base) {
-    size_t sz;
-    const uint8_t* lib_data = (const uint8_t*)tar_get_file(libname, &sz);
-    if (!lib_data) return 0;
+    size_t sz = 0;
+    int is_malloc = 0;
+    uint8_t* lib_data = NULL;
+    if (vfs_read_all(libname, &lib_data, &sz, &is_malloc) != 0 || !lib_data) return 0;
     Elf32_Ehdr* hdr = (Elf32_Ehdr*)lib_data;
     Elf32_Phdr* phdrs = (Elf32_Phdr*)(lib_data + hdr->e_phoff);
     Elf32_Dyn* dyn = 0;
@@ -107,22 +124,31 @@ static uint32_t find_sym_in_lib(const char* libname, const char* sym_name, uint3
             break;
         }
     }
-    if (!dyn) return 0;
+    if (!dyn) {
+        if (is_malloc) vfs_free_read_all(lib_data, is_malloc);
+        return 0;
+    }
     Elf32_Sym* symtab = 0;
     const char* strtab = 0;
     for (; dyn->d_tag != DT_NULL; dyn++) {
         if (dyn->d_tag == DT_SYMTAB) symtab = (Elf32_Sym*)(lib_data + dyn->d_un.d_ptr);
         if (dyn->d_tag == DT_STRTAB) strtab = (const char*)(lib_data + dyn->d_un.d_ptr);
     }
-    if (!symtab || !strtab) return 0;
+    if (!symtab || !strtab) {
+        if (is_malloc) vfs_free_read_all(lib_data, is_malloc);
+        return 0;
+    }
+    uint32_t ret = 0;
     for (int i=1; i<500; i++) { // Simple bounded linear search
         if (symtab[i].st_name) {
             if (strcmp(strtab + symtab[i].st_name, sym_name) == 0) {
-                return load_base + symtab[i].st_value;
+                ret = load_base + symtab[i].st_value;
+                break;
             }
         }
     }
-    return 0;
+    if (is_malloc) vfs_free_read_all(lib_data, is_malloc);
+    return ret;
 }
 
 static void resolve_dynamic_links(const uint8_t* elf_data) {
@@ -184,23 +210,49 @@ static void resolve_dynamic_links(const uint8_t* elf_data) {
 
 
 int elf_load_and_run(const char* filename, const char* args_str) {
-    size_t file_size;
-    const uint8_t* elf_data = (const uint8_t*)tar_get_file(filename, &file_size);
-    
-    if (!elf_data) {
+    size_t file_size = 0;
+    int is_malloc = 0;
+    uint8_t* elf_data = NULL;
+    if (vfs_read_all(filename, &elf_data, &file_size, &is_malloc) != 0 || !elf_data) {
         terminal_printf("  [ELF] File not found: %s\n", filename);
         return -1;
     }
     
+    if (file_size < sizeof(Elf32_Ehdr)) {
+        terminal_printf("  [ELF] Truncated ELF file (%u bytes).\n", (uint32_t)file_size);
+        if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
+        return -1;
+    }
+
     Elf32_Ehdr* header = (Elf32_Ehdr*)elf_data;
     
     if (header->e_ident_mag != ELF_MAGIC) {
         terminal_printf("  [ELF] Invalid magic signature.\n");
+        if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
+        return -1;
+    }
+
+    if (header->e_ident_class != 1) {
+        terminal_printf("  [ELF] Unsupported ELF class (not 32-bit).\n");
+        if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
         return -1;
     }
     
     if (header->e_machine != 3) { // EM_386
         terminal_printf("  [ELF] Unsupported architecture (not x86).\n");
+        if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
+        return -1;
+    }
+
+    if (header->e_phnum == 0 || header->e_phnum > 64) {
+        terminal_printf("  [ELF] Invalid program header count (%u).\n", header->e_phnum);
+        if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
+        return -1;
+    }
+
+    if (header->e_phoff + ((uint32_t)header->e_phnum * sizeof(Elf32_Phdr)) > file_size) {
+        terminal_printf("  [ELF] Program headers point outside file bounds.\n");
+        if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
         return -1;
     }
 
@@ -227,6 +279,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
                 if (!frame) {
                     terminal_printf("  [ELF] Out of physical memory.\n");
                     paging_switch_directory(old_dir);
+                    if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
                     return -1;
                 }
                 memset(frame, 0, 4096);
@@ -236,6 +289,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
                 if (offset + filesz > file_size || filesz > memsz) {
                     terminal_printf("  [ELF] Segment bounds invalid.\n");
                     paging_switch_directory(old_dir);
+                    if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
                     return -1;
                 }
                 memcpy((void*)vaddr, elf_data + offset, filesz);
@@ -313,16 +367,21 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     extern int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory);
     int pid = task_create_user(filename, header->e_entry, user_stack_top, new_dir);
     terminal_printf("  [ELF] Spawning Ring 3 Task for %s (PID %d)...\n", filename, pid);
+    if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
     return pid;
 }
 
 int task_exec(const char* filename, const char* args_str, struct registers* regs) {
-    size_t file_size;
-    const uint8_t* elf_data = (const uint8_t*)tar_get_file(filename, &file_size);
-    if (!elf_data) return -1;
+    size_t file_size = 0;
+    int is_malloc = 0;
+    uint8_t* elf_data = NULL;
+    if (vfs_read_all(filename, &elf_data, &file_size, &is_malloc) != 0 || !elf_data) return -1;
     
     Elf32_Ehdr* header = (Elf32_Ehdr*)elf_data;
-    if (header->e_ident_mag != ELF_MAGIC || header->e_machine != 3) return -1;
+    if (header->e_ident_mag != ELF_MAGIC || header->e_machine != 3) {
+        if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
+        return -1;
+    }
 
     extern uint32_t* paging_get_current_dir();
     extern uint32_t* paging_clone_directory(void);
@@ -412,5 +471,6 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
     regs->eip = header->e_entry;
     regs->useresp = sp;
     
+    if (is_malloc) vfs_free_read_all(elf_data, is_malloc);
     return 0;
 }

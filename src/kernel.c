@@ -19,6 +19,8 @@
 #include "bmp.h"
 #include "mouse.h"
 #include "vesa.h"
+
+extern void com1_print(const char*);
 #include "wm.h"
 #include "syscall.h"
 #include "user.h"
@@ -235,6 +237,7 @@ void terminal_vprintf(const char* fmt, va_list ap) {
     char buf[512];
     vsnprintf(buf, sizeof(buf), fmt, ap);
     terminal_writestring(buf);
+    com1_print(buf);
 }
 
 void terminal_printf(const char* fmt, ...) {
@@ -429,6 +432,13 @@ static void boot_section(const char* title) {
 }
 
 /* ── Multiboot2 tag parser ────────────────────────────────────────────────── */
+static char s_boot_cmdline[128] = "";
+
+int kernel_is_installer_requested(void) {
+    if (strstr(s_boot_cmdline, "installer")) return 1;
+    return 0;
+}
+
 static void parse_mb2_tags(uint32_t mb2_addr,
                             uint32_t* out_fb_addr,   uint32_t* out_fb_w,
                             uint32_t* out_fb_h,      uint32_t* out_fb_pitch,
@@ -440,8 +450,17 @@ static void parse_mb2_tags(uint32_t mb2_addr,
     struct mb2_info* info = (struct mb2_info*)mb2_addr;
     struct mb2_tag*  tag  = mb2_first_tag(info);
 
+    s_boot_cmdline[0] = '\0';
+
     while (tag->type != MB2_TAG_END) {
         switch (tag->type) {
+
+        case MB2_TAG_CMDLINE: {
+            const char* cl = (const char*)((uint32_t)tag + 8);
+            strncpy(s_boot_cmdline, cl, sizeof(s_boot_cmdline) - 1);
+            s_boot_cmdline[sizeof(s_boot_cmdline) - 1] = '\0';
+            break;
+        }
 
         case MB2_TAG_FRAMEBUFFER: {
             struct mb2_tag_framebuffer* fb =
@@ -581,7 +600,9 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         boot_ok("PGN", det);
     }
 
+    com1_print("[DBG] Entering kheap_init\n");
     kheap_init();
+    com1_print("[DBG] Exiting kheap_init\n");
     boot_ok("HEP", "32 MB kernel heap initialized");
 
     /* ── Real-Time Clock ── */
@@ -688,6 +709,15 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     {
         extern void vfs_init(void);
         vfs_init();
+
+        /* Persistent Root Filesystem & System Initialization */
+        extern int rootfs_init_persistent(void);
+        if (!kernel_is_installer_requested()) {
+            rootfs_init_persistent();
+        } else {
+            terminal_printf("[ROOTFS] Live installer requested on boot command line.\n");
+            terminal_printf("[ROOTFS] Remaining in initial RAM disk (initrd) environment.\n\n");
+        }
     }
 
     /* i18n */

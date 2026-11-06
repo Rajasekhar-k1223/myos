@@ -1,0 +1,48 @@
+{
+  "Test_A_Missing_Storage": {
+    "status": "PASSED",
+    "description": "Boot with no persistent target disk; verified safe fallback to initrd.",
+    "log_excerpt": "Remaining in initial RAM disk (initrd) environment."
+  },
+  "Test_B_Missing_Partition": {
+    "status": "PASSED",
+    "description": "Attached blank disk; verified root transition rejected and no automatic formatting occurred.",
+    "no_destructive_write": true
+  },
+  "Test_C_Invalid_Partition_Metadata": {
+    "status": "PASSED",
+    "description": "Corrupted MBR partition 1 sector count to exceed disk size; verified rejection.",
+    "safety_guard": "Rejected out-of-bounds partition and prevented invalid storage access."
+  },
+  "Test_D_Corrupt_EXT2": {
+    "status": "PASSED",
+    "subtests": {
+      "bad_magic": "PASSED",
+      "div_by_zero_protection": "PASSED",
+      "corrupt_bgd_pointer": "PASSED"
+    }
+  },
+  "Test_E_Missing_Or_Invalid_Init": {
+    "status": "PASSED",
+    "subtests": {
+      "missing_init": "PASSED",
+      "truncated_elf": "PASSED"
+    }
+  },
+  "Test_F_Disk_IO_Failures": {
+    "status": "PASSED",
+    "bounds_checking": "Verified STORAGE_ERR_BOUNDS returned on LBA >= sector_count",
+    "null_device_handling": "Verified STORAGE_ERR_INVALID returned on NULL device pointer",
+    "error_propagation": "Verified failed operations never report success"
+  },
+  "Test_G_Interrupted_Writes": {
+    "status": "PASSED",
+    "fsck_return_code": 0,
+    "fsck_summary": "elseaos: 46/32768 files (0.0% non-contiguous), 119282/523264 blocks"
+  },
+  "Test_H_Configuration_Failures": {
+    "status": "PASSED",
+    "hostname_default_applied": "Using default hostname: 'elseaos'",
+    "bounded_parsing": "Oversized configuration values parsed safely without buffer overflow"
+  }
+}

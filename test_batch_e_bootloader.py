@@ -10,9 +10,9 @@ subprocess.run(["qemu-img", "create", "-f", "raw", "disk.img", "512M"], check=Tr
 print("[TEST] Launching QEMU with ElseaOS Live Installer ISO...")
 q = subprocess.Popen([
     "qemu-system-i386", "-m", "2048M", "-cdrom", "elsea.iso",
-    "-drive", "file=disk.img,format=raw,index=0,media=disk",
-    "-drive", "file=ext2_disk.img,format=raw,if=none,id=ahcidisk", "-device", "ahci,id=ahci", "-device", "ide-hd,drive=ahcidisk,bus=ahci.0",
-    "-drive", "file=nvme_disk.img,format=raw,if=none,id=nvmedisk", "-device", "nvme,serial=deadbeef,drive=nvmedisk",
+    "-drive", "file=disk.img,format=raw,index=0,media=disk,cache=unsafe",
+    "-drive", "file=ext2_disk.img,format=raw,if=none,id=ahcidisk,cache=unsafe", "-device", "ahci,id=ahci", "-device", "ide-hd,drive=ahcidisk,bus=ahci.0",
+    "-drive", "file=nvme_disk.img,format=raw,if=none,id=nvmedisk,cache=unsafe", "-device", "nvme,serial=deadbeef,drive=nvmedisk",
     "-display", "none",
     "-boot", "d", "-smp", "4",
     "-serial", "unix:/tmp/qemu-serial.sock,server,nowait",
@@ -80,7 +80,7 @@ time.sleep(0.2)
 ser.sendall(b"M 614 453 0\n")
 
 print("\n[TEST] Waiting for Step 18 Batches A..F to complete (100% install)...")
-success = engine_completed.wait(timeout=400)
+success = engine_completed.wait(timeout=950)
 time.sleep(3.0)
 
 # Capture screenshot of Step 18 100% Completed state

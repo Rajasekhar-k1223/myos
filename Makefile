@@ -19,7 +19,7 @@ SRCS_C = src/kernel.c src/gdt.c src/idt.c src/keyboard.c \
          src/sysmon.c src/calendar.c src/screenshot.c \
          src/diskutil.c src/weather.c src/fontview.c src/charmap.c src/recorder.c \
          src/search.c src/ttf.c src/vector.c src/music.c src/udp.c src/tcp.c src/browser.c src/html5.c \
-         src/acpi.c src/apic.c src/smp.c src/ahci.c src/nvme.c src/ext2.c src/dns.c src/widget.c \
+         src/acpi.c src/apic.c src/smp.c src/ahci.c src/nvme.c src/ext2.c src/rootfs.c src/sysconfig.c src/dns.c src/widget.c \
          src/imgview.c src/login.c src/wifi.c src/ssl.c \
          src/dhcp.c \
          src/fat32.c \

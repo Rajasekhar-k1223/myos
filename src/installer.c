@@ -201,6 +201,11 @@ void installer_timer_cb(void* t) {
 }
 
 void installer_lvgl_init(void) {
+    extern int rootfs_is_persistent(void);
+    if (rootfs_is_persistent()) {
+        /* On persistent root, boot straight into the installed desktop environment */
+        return;
+    }
     static int lvgl_inited = 0;
     if (lvgl_inited) return;
     lvgl_inited = 1;

@@ -2,6 +2,7 @@
 #define EXT2_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 #define EXT2_SUPER_MAGIC 0xEF53
 
@@ -113,14 +114,27 @@ typedef struct {
 #define EXT2_FT_SOCK     6
 #define EXT2_FT_SYMLINK  7
 
+struct storage_device;
+
+/* Core EXT2 Management */
 void ext2_init(void);
+int  ext2_mount_device(struct storage_device* dev, uint32_t start_lba);
 int  ext2_is_mounted(void);
-int  ext2_ls(char names[][13], int max_entries);
-int  ext2_read_file(const char* name, uint8_t* buf, uint32_t max_len);
-int  ext2_write_file(const char* name, const uint8_t* buf, uint32_t len);
-int  ext2_create_file(const char* name, const uint8_t* buf, uint32_t len);
-int  ext2_chmod(const char* name, uint16_t mode);
-int  ext2_chown(const char* name, uint16_t uid, uint16_t gid);
+int  ext2_get_stats(uint32_t* free_blocks, uint32_t* total_blocks, uint32_t* free_inodes);
+int  ext2_sync(void);
+int  ext2_validate_root(void);
+
+/* Path-Aware File & Directory Operations */
+int  ext2_lookup(const char* path, uint32_t* out_ino, ext2_inode_t* out_inode);
+int  ext2_read_file(const char* path, uint8_t* buf, uint32_t max_len);
+int  ext2_write_file(const char* path, const uint8_t* buf, uint32_t len);
+int  ext2_create_file(const char* path, const uint8_t* buf, uint32_t len);
+int  ext2_delete_file(const char* path);
+int  ext2_mkdir(const char* path, uint16_t mode);
+int  ext2_ls_dir(const char* path, char names[][64], int max_entries);
+int  ext2_ls(char names[][13], int max_entries); /* legacy wrapper */
+int  ext2_chmod(const char* path, uint16_t mode);
+int  ext2_chown(const char* path, uint16_t uid, uint16_t gid);
 
 /* Journal API */
 void ext2_journal_init(void);
