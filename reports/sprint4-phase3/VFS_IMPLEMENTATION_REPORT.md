@@ -31,3 +31,4 @@ The 64-bit VFS implementation (`src/shared/vfs/vfs.c`) connects kernel subsystem
 - `B.3 VFS close releases descriptor`: PASS
 - `B.4 VFS directory traversal on root`: PASS
 - `B.5 Invalid path rejected safely`: PASS
+

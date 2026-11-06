@@ -117,3 +117,4 @@ int rootfs64_init_persistent(void) {
 
     return 1;
 }
+

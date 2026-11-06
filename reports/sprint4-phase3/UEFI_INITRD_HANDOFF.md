@@ -76,3 +76,4 @@ typedef struct elsea_uefi_boot_info {
   [INITRD64] Checksum verified: 0xF55F44A6
   [TAR64] Valid USTAR archive confirmed at 0x04000000 (51200 bytes)
   ```
+

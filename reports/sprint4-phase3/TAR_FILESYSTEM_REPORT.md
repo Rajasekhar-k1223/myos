@@ -53,3 +53,4 @@ In `fs_tests64.c`, Test A executed with 100% success:
 - `A.2 Initial file lookup in archive (/about.txt)`: PASS
 - `A.3 Nonexistent file returns not-found`: PASS
 - `A.4 Safe bounded read from initrd`: PASS
+

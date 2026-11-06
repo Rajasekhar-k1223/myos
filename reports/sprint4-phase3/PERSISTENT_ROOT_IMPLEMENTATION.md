@@ -42,3 +42,4 @@ Parse /etc/hostname, /etc/fstab, /etc/elsea.conf
 - `D.1 Persistent root successfully transitioned`: PASS
 - `D.2 Initrd recovery filesystem accessible at /initrd`: PASS
 - `D.3 Repeated root transition is idempotent`: PASS
+

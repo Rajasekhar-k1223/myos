@@ -73,3 +73,4 @@ Exit Code: 0 (CLEAN)
 ## 5. Certification Conclusion
 
 Persistence across three cold reboots and host filesystem consistency are certified with 100% compliance.
+

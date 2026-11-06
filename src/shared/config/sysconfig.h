@@ -16,3 +16,4 @@ void sysconfig64_init(void);
 const sysconfig64_t* sysconfig64_get(void);
 
 #endif /* ELSEA_SHARED_SYSCONFIG_H */
+

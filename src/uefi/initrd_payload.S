@@ -10,3 +10,4 @@ g_embedded_initrd64_size:
 .quad g_embedded_initrd64_end - g_embedded_initrd64_start
 
 .section .note.GNU-stack,"",@progbits
+

@@ -90,3 +90,4 @@ Path lookup employs longest-prefix matching across active mounts:
 ## 6. Verification & Status
 
 The 64-bit VFS implementation is active on branch `feature/elsea-x86_64-filesystem` and validated through 28 automated self-tests with zero regressions.
+

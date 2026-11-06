@@ -77,3 +77,4 @@ bool initrd64_init(const elsea_uefi_boot_info_t* bi) {
 bool initrd64_is_mounted(void) {
     return s_initrd_active;
 }
+

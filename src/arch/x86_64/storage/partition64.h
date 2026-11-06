@@ -35,3 +35,4 @@ typedef struct {
 int partition64_inspect(block_device_t* dev, partition64_table_t* table);
 
 #endif /* ELSEA_ARCH_X86_64_PARTITION64_H */
+

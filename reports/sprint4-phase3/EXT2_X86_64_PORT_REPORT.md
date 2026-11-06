@@ -52,3 +52,4 @@ The native 64-bit EXT2 filesystem driver (`src/shared/ext2/ext2.c` and `src/shar
 - `C.5 Read-back byte integrity verification`: PASS
 - `C.6 File unlink and block release`: PASS
 - `C.7 Superblock and bitmap sync to storage`: PASS
+

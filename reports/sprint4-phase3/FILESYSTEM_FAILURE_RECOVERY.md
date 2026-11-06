@@ -20,3 +20,4 @@ Reliable operating system initialization requires graceful handling of hardware,
 ## 3. Preservation of Recovery Environment
 
 By rebinding the TAR initial ramdisk to `/initrd` upon successful root transition, the operating system guarantees that core recovery utilities, fallback configurations, and diagnostics remain accessible at `/initrd` even if the persistent filesystem encounters an I/O error during runtime.
+

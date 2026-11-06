@@ -110,3 +110,4 @@ int   ext2_64_stat(const char* path, size_t* out_size, bool* out_is_dir);
 int   ext2_64_sync(void);
 
 #endif /* ELSEA_SHARED_EXT2_H */
+

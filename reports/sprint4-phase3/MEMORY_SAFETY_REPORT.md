@@ -36,3 +36,4 @@ This guarantees that all kernel static state begins in a verified zeroed state.
 - Freelist-based first-fit allocator backed by demand-allocated physical frames (`pmm64_alloc_frame`) mapped into virtual space (`vmm64_map_page`).
 - Headers prepend each allocated chunk with magic signature `0x48454150` ("HEAP") to detect double-free and buffer corruption.
 - All temporary buffers allocated during block/inode read-writes are strictly freed via `kfree64`.
+

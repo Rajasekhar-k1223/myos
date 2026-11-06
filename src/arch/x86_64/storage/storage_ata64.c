@@ -210,3 +210,4 @@ int storage_ata64_init(void) {
 
     return block_register_device(&s_ata_dev);
 }
+

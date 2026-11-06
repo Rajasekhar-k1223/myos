@@ -51,3 +51,4 @@ int  vfs64_read_all(const char* path, uint8_t** out_buf, size_t* out_size);
 void vfs64_free_read_all(uint8_t* buf);
 
 #endif /* ELSEA_SHARED_VFS_H */
+

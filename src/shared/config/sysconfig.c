@@ -54,3 +54,4 @@ void sysconfig64_init(void) {
 const sysconfig64_t* sysconfig64_get(void) {
     return &s_config;
 }
+

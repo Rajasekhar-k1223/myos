@@ -22,3 +22,4 @@ In accordance with Sprint 4 Phase 3 instructions, the following subsystems were 
 ## 2. Hardware Constraints
 
 - Hardware testing currently validated under QEMU OVMF x86-64 with Primary Master IDE virtual drive. Physical hardware deployment requires either Legacy CSM BIOS mode (fully supported via certified RC-1) or UEFI systems exposing standard ATA/IDE compatibility.
+

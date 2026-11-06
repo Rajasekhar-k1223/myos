@@ -69,3 +69,4 @@ Supports both GUID Partition Table (GPT) and classic Master Boot Record (MBR):
 - `E.3 Null buffer pointer rejected`: PASS (`BLOCK_ERR_INVALID`)
 - `E.4 Out-of-bounds LBA rejected`: PASS (`BLOCK_ERR_BOUNDS`)
 - `E.5 LBA arithmetic overflow rejected`: PASS (`BLOCK_ERR_BOUNDS`)
+

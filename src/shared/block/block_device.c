@@ -31,3 +31,4 @@ block_device_t* block_get_device(uint32_t index) {
 uint32_t block_get_device_count(void) {
     return s_device_count;
 }
+

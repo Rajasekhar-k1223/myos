@@ -10,3 +10,4 @@ void  kfree64(void* ptr);
 void  heap64_dump_stats(void);
 
 #endif /* ELSEA_ARCH_X86_64_HEAP64_H */
+

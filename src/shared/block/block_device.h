@@ -60,3 +60,4 @@ block_device_t* block_get_device(uint32_t index);
 uint32_t block_get_device_count(void);
 
 #endif /* ELSEA_SHARED_BLOCK_DEVICE_H */
+

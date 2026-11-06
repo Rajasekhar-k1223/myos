@@ -35,3 +35,4 @@ int    tar64_read(const char* path, void* buf, size_t offset, size_t count);
 int    tar64_readdir(const char* dir_path, char names[][64], int max_entries);
 
 #endif /* ELSEA_SHARED_TAR_H */
+

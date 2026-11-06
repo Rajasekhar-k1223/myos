@@ -177,3 +177,4 @@ int partition64_inspect(block_device_t* dev, partition64_table_t* table) {
 
     return BLOCK_OK;
 }
+
