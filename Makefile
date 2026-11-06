@@ -187,6 +187,33 @@ run: elsea.iso disk.img ext2_disk.img nvme_disk.img
 	    -vga std
 
 
+# ─── UEFI Bootloader Targets ───────────────────────────────────────────────
+src/uefi/BOOTX64.EFI: src/uefi/main.c src/uefi/efi_types.h src/uefi/boot_info.h src/uefi/uefi.ld
+	gcc -O2 -fno-stack-protector -fpic -fshort-wchar -mno-red-zone -ffreestanding -Wall -Wextra -c src/uefi/main.c -o src/uefi/main.o
+	ld -shared -Bsymbolic -nostdlib -T src/uefi/uefi.ld src/uefi/main.o -o src/uefi/bootx64.so
+	objcopy -j .text -j .sdata -j .data -j .rodata -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc --target efi-app-x86_64 src/uefi/bootx64.so src/uefi/BOOTX64.EFI
+
+uefi_disk.img: src/uefi/BOOTX64.EFI
+	dd if=/dev/zero of=uefi_disk.img bs=1M count=64 2>/dev/null
+	printf "label: gpt\nstart=2048, size=120000, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\n" | sfdisk uefi_disk.img > /dev/null 2>&1
+	dd if=/dev/zero of=part.img bs=512 count=120000 2>/dev/null
+	mformat -i part.img -F ::
+	mmd -i part.img ::/EFI ::/EFI/BOOT
+	mcopy -i part.img src/uefi/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+	echo "fs0:" > startup.nsh
+	echo "cd \\EFI\\BOOT" >> startup.nsh
+	echo "BOOTX64.EFI" >> startup.nsh
+	mcopy -i part.img startup.nsh ::/startup.nsh
+	dd if=part.img of=uefi_disk.img bs=512 seek=2048 conv=notrunc 2>/dev/null
+	rm -f part.img startup.nsh
+
+uefi: src/uefi/BOOTX64.EFI uefi_disk.img
+
+run-uefi-poc: uefi_disk.img
+	qemu-system-x86_64 -bios /usr/share/ovmf/OVMF.fd \
+	    -drive file=uefi_disk.img,if=virtio,format=raw \
+	    -net none -serial stdio -vga std
+
 run-uefi: elsea.iso disk.img
 	qemu-system-i386 -cdrom elsea.iso \
 	    -drive file=disk.img,format=raw,index=0,media=disk \

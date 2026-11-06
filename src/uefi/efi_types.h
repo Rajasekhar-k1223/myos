@@ -1,0 +1,285 @@
+#ifndef ELSEA_EFI_TYPES_H
+#define ELSEA_EFI_TYPES_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+
+#define EFIAPI __attribute__((ms_abi))
+
+typedef uint64_t UINTN;
+typedef int64_t  INTN;
+typedef uint8_t  UINT8;
+typedef uint16_t UINT16;
+typedef uint32_t UINT32;
+typedef uint64_t UINT64;
+typedef int8_t   INT8;
+typedef int16_t  INT16;
+typedef int32_t  INT32;
+typedef int64_t  INT64;
+typedef uint16_t CHAR16;
+typedef void     VOID;
+typedef uint8_t  BOOLEAN;
+
+typedef UINTN EFI_STATUS;
+typedef VOID* EFI_HANDLE;
+typedef VOID* EFI_EVENT;
+typedef UINT64 EFI_PHYSICAL_ADDRESS;
+typedef UINT64 EFI_VIRTUAL_ADDRESS;
+
+#define EFI_SUCCESS               0ULL
+#define EFI_LOAD_ERROR            (1ULL  | (1ULL << 63))
+#define EFI_INVALID_PARAMETER     (2ULL  | (1ULL << 63))
+#define EFI_UNSUPPORTED           (3ULL  | (1ULL << 63))
+#define EFI_BAD_BUFFER_SIZE       (4ULL  | (1ULL << 63))
+#define EFI_BUFFER_TOO_SMALL      (5ULL  | (1ULL << 63))
+#define EFI_NOT_READY             (6ULL  | (1ULL << 63))
+#define EFI_DEVICE_ERROR          (7ULL  | (1ULL << 63))
+#define EFI_WRITE_PROTECTED       (8ULL  | (1ULL << 63))
+#define EFI_OUT_OF_RESOURCES      (9ULL  | (1ULL << 63))
+#define EFI_NOT_FOUND             (14ULL | (1ULL << 63))
+
+typedef struct {
+    UINT32 Data1;
+    UINT16 Data2;
+    UINT16 Data3;
+    UINT8  Data4[8];
+} EFI_GUID;
+
+#define EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID \
+    { 0x9042a9de, 0x23dc, 0x4a38, { 0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a } }
+
+typedef struct {
+    UINT64 Signature;
+    UINT32 Revision;
+    UINT32 HeaderSize;
+    UINT32 CRC32;
+    UINT32 Reserved;
+} EFI_TABLE_HEADER;
+
+/* Forward declarations */
+struct _EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL;
+struct _EFI_BOOT_SERVICES;
+struct _EFI_RUNTIME_SERVICES;
+
+typedef EFI_STATUS (EFIAPI *EFI_TEXT_STRING)(
+    struct _EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This,
+    const CHAR16 *String
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_TEXT_CLEAR_SCREEN)(
+    struct _EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This
+);
+
+typedef struct _EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL {
+    VOID *Reset;
+    EFI_TEXT_STRING OutputString;
+    VOID *TestString;
+    VOID *QueryMode;
+    VOID *SetMode;
+    VOID *SetAttribute;
+    EFI_TEXT_CLEAR_SCREEN ClearScreen;
+    VOID *SetCursorPosition;
+    VOID *EnableCursor;
+    VOID *Mode;
+} EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL;
+
+typedef enum {
+    AllocateAnyPages,
+    AllocateMaxAddress,
+    AllocateAddress,
+    MaxAllocateType
+} EFI_ALLOCATE_TYPE;
+
+typedef enum {
+    EfiReservedMemoryType,
+    EfiLoaderCode,
+    EfiLoaderData,
+    EfiBootServicesCode,
+    EfiBootServicesData,
+    EfiRuntimeServicesCode,
+    EfiRuntimeServicesData,
+    EfiConventionalMemory,
+    EfiUnusableMemory,
+    EfiACPIReclaimMemory,
+    EfiACPIMemoryNVS,
+    EfiMemoryMappedIO,
+    EfiMemoryMappedIOPortSpace,
+    EfiPalCode,
+    EfiPersistentMemory,
+    EfiMaxMemoryType
+} EFI_MEMORY_TYPE;
+
+typedef struct {
+    UINT32                Type;
+    EFI_PHYSICAL_ADDRESS  PhysicalStart;
+    EFI_VIRTUAL_ADDRESS   VirtualStart;
+    UINT64                NumberOfPages;
+    UINT64                Attribute;
+} EFI_MEMORY_DESCRIPTOR;
+
+typedef enum {
+    PixelRedGreenBlueReserved8BitPerColor,
+    PixelBlueGreenRedReserved8BitPerColor,
+    PixelBitMask,
+    PixelBltOnly,
+    PixelFormatMax
+} EFI_GRAPHICS_PIXEL_FORMAT;
+
+typedef struct {
+    UINT32 RedMask;
+    UINT32 GreenMask;
+    UINT32 BlueMask;
+    UINT32 ReservedMask;
+} EFI_PIXEL_BITMASK;
+
+typedef struct {
+    UINT32                    Version;
+    UINT32                    HorizontalResolution;
+    UINT32                    VerticalResolution;
+    EFI_GRAPHICS_PIXEL_FORMAT PixelFormat;
+    EFI_PIXEL_BITMASK         PixelInformation;
+    UINT32                    PixelsPerScanLine;
+} EFI_GRAPHICS_OUTPUT_MODE_INFORMATION;
+
+typedef struct {
+    UINT32                                 MaxMode;
+    UINT32                                 Mode;
+    EFI_GRAPHICS_OUTPUT_MODE_INFORMATION  *Info;
+    UINTN                                  SizeOfInfo;
+    EFI_PHYSICAL_ADDRESS                   FrameBufferBase;
+    UINTN                                  FrameBufferSize;
+} EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE;
+
+struct _EFI_GRAPHICS_OUTPUT_PROTOCOL;
+
+typedef EFI_STATUS (EFIAPI *EFI_GRAPHICS_OUTPUT_PROTOCOL_QUERY_MODE)(
+    struct _EFI_GRAPHICS_OUTPUT_PROTOCOL *This,
+    UINT32 ModeNumber,
+    UINTN *SizeOfInfo,
+    EFI_GRAPHICS_OUTPUT_MODE_INFORMATION **Info
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_GRAPHICS_OUTPUT_PROTOCOL_SET_MODE)(
+    struct _EFI_GRAPHICS_OUTPUT_PROTOCOL *This,
+    UINT32 ModeNumber
+);
+
+typedef struct _EFI_GRAPHICS_OUTPUT_PROTOCOL {
+    EFI_GRAPHICS_OUTPUT_PROTOCOL_QUERY_MODE QueryMode;
+    EFI_GRAPHICS_OUTPUT_PROTOCOL_SET_MODE   SetMode;
+    VOID                                   *Blt;
+    EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE      *Mode;
+} EFI_GRAPHICS_OUTPUT_PROTOCOL;
+
+typedef EFI_STATUS (EFIAPI *EFI_ALLOCATE_PAGES)(
+    EFI_ALLOCATE_TYPE Type,
+    EFI_MEMORY_TYPE MemoryType,
+    UINTN Pages,
+    EFI_PHYSICAL_ADDRESS *Memory
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FREE_PAGES)(
+    EFI_PHYSICAL_ADDRESS Memory,
+    UINTN Pages
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_GET_MEMORY_MAP)(
+    UINTN *MemoryMapSize,
+    EFI_MEMORY_DESCRIPTOR *MemoryMap,
+    UINTN *MapKey,
+    UINTN *DescriptorSize,
+    UINT32 *DescriptorVersion
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_ALLOCATE_POOL)(
+    EFI_MEMORY_TYPE PoolType,
+    UINTN Size,
+    VOID **Buffer
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FREE_POOL)(
+    VOID *Buffer
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_LOCATE_PROTOCOL)(
+    EFI_GUID *Protocol,
+    VOID *Registration,
+    VOID **Interface
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_EXIT_BOOT_SERVICES)(
+    EFI_HANDLE ImageHandle,
+    UINTN MapKey
+);
+
+typedef struct _EFI_BOOT_SERVICES {
+    EFI_TABLE_HEADER         Hdr;
+    VOID                    *RaiseTPL;
+    VOID                    *RestoreTPL;
+    EFI_ALLOCATE_PAGES       AllocatePages;
+    EFI_FREE_PAGES           FreePages;
+    EFI_GET_MEMORY_MAP       GetMemoryMap;
+    EFI_ALLOCATE_POOL        AllocatePool;
+    EFI_FREE_POOL            FreePool;
+    VOID                    *CreateEvent;
+    VOID                    *SetTimer;
+    VOID                    *WaitForEvent;
+    VOID                    *SignalEvent;
+    VOID                    *CloseEvent;
+    VOID                    *CheckEvent;
+    VOID                    *InstallProtocolInterface;
+    VOID                    *ReinstallProtocolInterface;
+    VOID                    *UninstallProtocolInterface;
+    VOID                    *HandleProtocol;
+    VOID                    *Reserved;
+    VOID                    *RegisterProtocolNotify;
+    VOID                    *LocateHandle;
+    VOID                    *LocateDevicePath;
+    VOID                    *InstallConfigurationTable;
+    VOID                    *LoadImage;
+    VOID                    *StartImage;
+    VOID                    *Exit;
+    VOID                    *UnloadImage;
+    EFI_EXIT_BOOT_SERVICES   ExitBootServices;
+    VOID                    *GetNextMonotonicCount;
+    VOID                    *Stall;
+    VOID                    *SetWatchdogTimer;
+    VOID                    *ConnectController;
+    VOID                    *DisconnectController;
+    VOID                    *OpenProtocol;
+    VOID                    *CloseProtocol;
+    VOID                    *OpenProtocolInformation;
+    VOID                    *ProtocolsPerHandle;
+    VOID                    *LocateHandleBuffer;
+    EFI_LOCATE_PROTOCOL      LocateProtocol;
+    VOID                    *InstallMultipleProtocolInterfaces;
+    VOID                    *UninstallMultipleProtocolInterfaces;
+    VOID                    *CalculateCrc32;
+    VOID                    *CopyMem;
+    VOID                    *SetMem;
+    VOID                    *CreateEventEx;
+} EFI_BOOT_SERVICES;
+
+typedef struct {
+    EFI_GUID  VendorGuid;
+    VOID     *VendorTable;
+} EFI_CONFIGURATION_TABLE;
+
+typedef struct {
+    EFI_TABLE_HEADER                 Hdr;
+    CHAR16                          *FirmwareVendor;
+    UINT32                           FirmwareRevision;
+    EFI_HANDLE                       ConsoleInHandle;
+    VOID                            *ConIn;
+    EFI_HANDLE                       ConsoleOutHandle;
+    EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *ConOut;
+    EFI_HANDLE                       StandardErrorHandle;
+    EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *StdErr;
+    VOID                            *RuntimeServices;
+    EFI_BOOT_SERVICES               *BootServices;
+    UINTN                            NumberOfTableEntries;
+    EFI_CONFIGURATION_TABLE         *ConfigurationTable;
+} EFI_SYSTEM_TABLE;
+
+#endif /* ELSEA_EFI_TYPES_H */
