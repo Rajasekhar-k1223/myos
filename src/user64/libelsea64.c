@@ -182,15 +182,54 @@ char* strrchr(const char* s, int c) {
 }
 
 void* memset(void* dest, int val, size_t len) {
-    uint8_t* ptr = (uint8_t*)dest;
-    while (len--) *ptr++ = (uint8_t)val;
+    uint8_t* d = (uint8_t*)dest;
+    uint8_t byte_val = (uint8_t)val;
+
+    while (len && ((uintptr_t)d & 7)) {
+        *d++ = byte_val;
+        len--;
+    }
+
+    if (len >= 8) {
+        uint64_t qword_val = (uint64_t)byte_val;
+        qword_val |= (qword_val << 8);
+        qword_val |= (qword_val << 16);
+        qword_val |= (qword_val << 32);
+
+        uint64_t* qd = (uint64_t*)d;
+        size_t qwords = len / 8;
+        while (qwords--) {
+            *qd++ = qword_val;
+        }
+        d = (uint8_t*)qd;
+        len %= 8;
+    }
+
+    while (len--) {
+        *d++ = byte_val;
+    }
     return dest;
 }
 
 void* memcpy(void* dest, const void* src, size_t len) {
     uint8_t* d = (uint8_t*)dest;
     const uint8_t* s = (const uint8_t*)src;
-    while (len--) *d++ = *s++;
+
+    if (len >= 8) {
+        size_t qwords = len / 8;
+        uint64_t* qd = (uint64_t*)d;
+        const uint64_t* qs = (const uint64_t*)s;
+        while (qwords--) {
+            *qd++ = *qs++;
+        }
+        d = (uint8_t*)qd;
+        s = (const uint8_t*)qs;
+        len %= 8;
+    }
+
+    while (len--) {
+        *d++ = *s++;
+    }
     return dest;
 }
 

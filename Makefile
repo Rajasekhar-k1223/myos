@@ -85,7 +85,11 @@ lvgl_patch:
 		touch .patched; \
 	fi
 
-all: bios
+all: build-all
+
+build-bios: bios
+build-uefi: uefi
+build-all: build-bios build-uefi
 
 bios: lvgl_patch elsea.iso
 
@@ -342,10 +346,29 @@ uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin initrd64.tar init64.elf sh64.el
 
 uefi: kernel64.bin src/uefi/BOOTX64.EFI uefi_disk.img
 
-uefi-test: uefi_disk.img
-	qemu-system-x86_64 -bios /usr/share/ovmf/OVMF.fd \
-	    -drive file=uefi_disk.img,format=raw,index=0,media=disk \
-	    -net none -serial stdio -display none
+uefi-test: test-uefi
+
+test-uefi:
+	python3 test_sprint4_phase6.py --mode uefi
+
+test-bios:
+	python3 test_sprint4_phase6.py --mode bios
+
+test-all:
+	python3 test_sprint4_phase6.py --mode all
+
+release: build-all
+	rm -rf release/elsea-os-2.0.0-rc1
+	mkdir -p release/elsea-os-2.0.0-rc1
+	cp uefi_disk.img release/elsea-os-2.0.0-rc1/elseaos-2.0.0-rc1-x86_64-uefi.img
+	cp elsea.iso release/elsea-os-2.0.0-rc1/elseaos-2.0.0-rc1-i386-bios.iso
+	cp kernel64.bin release/elsea-os-2.0.0-rc1/kernel64.bin
+	cp kernel64.elf release/elsea-os-2.0.0-rc1/kernel64.elf
+	cp src/uefi/BOOTX64.EFI release/elsea-os-2.0.0-rc1/BOOTX64.EFI
+	cp initrd64.tar release/elsea-os-2.0.0-rc1/initrd64.tar
+	cp elsea.bin release/elsea-os-2.0.0-rc1/elsea32.bin
+	(cd release/elsea-os-2.0.0-rc1 && sha256sum * > SHA256SUMS.txt)
+	@echo "ELSEA OS 2.0.0-rc1 Release Candidate Package Generated in release/elsea-os-2.0.0-rc1/"
 
 bios-test: disk.img
 	python3 test_persistent_root.py

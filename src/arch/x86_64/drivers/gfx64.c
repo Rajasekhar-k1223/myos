@@ -73,10 +73,14 @@ int gfx64_present(const elsea_gfx_present_t* req, bool is_user_call) {
     uint32_t* fb_dest = g_fb_base + offset_start;
     const uint8_t* src_bytes = (const uint8_t*)req->buffer;
 
-    for (uint32_t r = 0; r < req->height; r++) {
-        memcpy(fb_dest, src_bytes, (size_t)row_bytes);
-        fb_dest += fb_stride_dwords;
-        src_bytes += src_pitch;
+    if (req->x == 0 && req->width == g_fb_width && src_pitch == g_fb_pitch) {
+        memcpy(fb_dest, src_bytes, (size_t)(req->height * g_fb_pitch));
+    } else {
+        for (uint32_t r = 0; r < req->height; r++) {
+            memcpy(fb_dest, src_bytes, (size_t)row_bytes);
+            fb_dest += fb_stride_dwords;
+            src_bytes += src_pitch;
+        }
     }
 
     return 0;
