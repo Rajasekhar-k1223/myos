@@ -101,3 +101,4 @@ During kernel bootstrap, `cpuid64_detect()` queries CPUID leaves `0x00000000`, `
 ```
 
 The processor was verified to support CMOV, x87 FPU, SSE, SSE2, SSE3, NX (No-Execute), and Long Mode (LM).
+

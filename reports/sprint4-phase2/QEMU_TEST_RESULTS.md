@@ -144,3 +144,4 @@ FS0:\EFI\BOOT\> BOOTX64.EFI
 
 Visual verification of the GOP framebuffer console was recorded via QMP screendump:
 - Artifact: [`uefi_kernel64_screenshot.png`](file:///home/ubuntu/.gemini/antigravity/brain/d027ff1d-65a5-47cb-a77f-31211c76b5d9/uefi_kernel64_screenshot.png)
+

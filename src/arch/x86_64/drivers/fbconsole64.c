@@ -223,3 +223,4 @@ void fbconsole64_printf(const char* fmt, ...) {
     }
     va_end(args);
 }
+

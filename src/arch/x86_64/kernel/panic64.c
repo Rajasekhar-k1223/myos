@@ -25,3 +25,4 @@ void kpanic64(const char* message, const char* file, int line) {
         __asm__ volatile ("hlt");
     }
 }
+

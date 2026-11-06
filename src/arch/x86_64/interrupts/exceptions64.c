@@ -97,3 +97,4 @@ void exception_handler64(registers64_t* regs) {
         __asm__ volatile ("cli; hlt");
     }
 }
+

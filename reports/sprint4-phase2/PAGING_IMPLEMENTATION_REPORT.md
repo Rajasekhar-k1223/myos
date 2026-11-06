@@ -101,3 +101,4 @@ During the boot validation run, VMM64 passed all tests:
 ```
 
 Virtual page `0x0000600000000000` was dynamically allocated, mapped, verified through memory writes, and safely unmapped. Test H then confirmed that accessing unmapped virtual memory triggers an architectural `#PF` (Vector 14) that is safely caught by the IDT and recovered.
+

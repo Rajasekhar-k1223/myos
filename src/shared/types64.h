@@ -18,3 +18,4 @@ typedef uint64_t virt_addr_t;
 #define KERNEL_VIRT_OFFSET 0xFFFFFFFF80000000ULL
 
 #endif /* ELSEA_SHARED_TYPES64_H */
+

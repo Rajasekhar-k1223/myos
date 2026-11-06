@@ -31,3 +31,4 @@ void cpuid64_get_info(cpu64_info_t* info);
 void cpuid64_print_summary(const cpu64_info_t* info);
 
 #endif /* ELSEA_X86_64_CPUID64_H */
+

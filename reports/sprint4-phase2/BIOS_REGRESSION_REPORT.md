@@ -106,3 +106,4 @@ On-disk /etc/test.conf: persist_mode=verified_active, update_seq=2
 ## 5. Certification Verdict
 
 The 32-bit Legacy BIOS bootloader, kernel, storage drivers, persistent EXT2 rootfs, and LVGL desktop operate with **100% parity and zero regressions**.
+

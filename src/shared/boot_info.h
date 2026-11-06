@@ -71,3 +71,4 @@ typedef struct {
 } __attribute__((packed)) elsea_uefi_boot_info_t;
 
 #endif /* ELSEA_SHARED_BOOT_INFO_H */
+

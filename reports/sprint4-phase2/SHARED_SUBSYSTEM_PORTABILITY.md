@@ -52,3 +52,4 @@ Phase 2 focused strictly on the essential CPU, memory, interrupt, and console fo
 1. **ELF64 Loader:** Extend `src/elf.c` to parse 64-bit ELF binaries.
 2. **AMD64 `SYSCALL`/`SYSRET`:** Implement MSR `IA32_LSTAR` and `IA32_STAR` for high-performance 64-bit system calls, replacing legacy `INT 0x80`.
 3. **Compositor Port:** Re-link the existing LVGL v8 codebase against the 64-bit GOP linear framebuffer.
+

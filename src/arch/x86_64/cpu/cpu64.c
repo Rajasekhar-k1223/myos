@@ -28,3 +28,4 @@ void cpu64_init_features(bool enable_nx) {
 
     serial64_print("[CPU] x87 FPU & SSE 128-bit extensions initialized\n");
 }
+

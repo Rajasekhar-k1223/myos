@@ -106,3 +106,4 @@ void gdt64_init(void) {
     /* Load Task Register (LTR) with TSS selector 0x28 */
     __asm__ volatile ("ltr %%ax" : : "a"((uint16_t)GDT64_TSS));
 }
+

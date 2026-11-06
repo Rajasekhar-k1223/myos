@@ -57,3 +57,4 @@ void idt64_init(void) {
 
     __asm__ volatile ("lidt %0" : : "m"(g_idtr));
 }
+

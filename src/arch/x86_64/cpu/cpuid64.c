@@ -81,3 +81,4 @@ void cpuid64_print_summary(const cpu64_info_t* info) {
                        info->has_nx ? "YES" : "NO",
                        info->has_sse2 ? "YES" : "NO");
 }
+

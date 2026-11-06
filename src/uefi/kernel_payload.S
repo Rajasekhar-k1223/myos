@@ -10,3 +10,4 @@ g_embedded_kernel64_size:
 .quad g_embedded_kernel64_end - g_embedded_kernel64_start
 
 .section .note.GNU-stack,"",@progbits
+

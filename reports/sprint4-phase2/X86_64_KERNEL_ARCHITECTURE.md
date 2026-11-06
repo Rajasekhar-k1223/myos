@@ -131,3 +131,4 @@ flowchart TD
 ```
 
 Every stage logs detailed status to COM1 UART serial (`0x3F8`) and GOP linear framebuffer (`0x80000000`).
+

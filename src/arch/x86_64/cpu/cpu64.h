@@ -55,3 +55,4 @@ static inline void wrmsr(uint32_t msr, uint64_t val) {
 }
 
 #endif /* ELSEA_X86_64_CPU64_H */
+

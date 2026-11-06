@@ -36,3 +36,4 @@ void gdt64_init(void);
 void gdt64_set_kernel_stack(uint64_t rsp0);
 
 #endif /* ELSEA_X86_64_GDT64_H */
+

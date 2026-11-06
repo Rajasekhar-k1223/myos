@@ -89,3 +89,4 @@ When `_start64` passes `boot_info` to `kmain64`:
 2. **Version Verification:** `boot_info->version == 2`. Older versions are rejected.
 3. **Memory Ownership:** Prior to `ExitBootServices`, the memory map buffer belongs to UEFI Boot Services. Once `ExitBootServices` returns, the kernel assumes exclusive ownership of the descriptor buffer at `boot_info->mmap_addr`.
 4. **Framebuffer Direct Access:** The physical address `boot_info->fb_base` (`0x80000000`) is confirmed accessible via identity mapping and later remapped in native page tables.
+

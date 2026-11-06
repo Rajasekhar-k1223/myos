@@ -60,3 +60,4 @@ To safeguard release stability and avoid architectural regressions, high-level s
 2. Port AHCI SATA and NVMe storage drivers to 64-bit mode using `src/shared/types64.h`.
 3. Mount the persistent EXT2 partition under 64-bit VMM64.
 4. Verify root filesystem persistence in UEFI mode.
+

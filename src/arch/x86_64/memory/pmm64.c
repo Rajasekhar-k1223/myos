@@ -297,3 +297,4 @@ void pmm64_print_diagnostics(void) {
                        (g_pmm_total_frames * PAGE_SIZE) / (1024 * 1024),
                        g_pmm_highest_addr);
 }
+

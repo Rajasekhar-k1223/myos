@@ -100,3 +100,4 @@ During the boot test run, PMM64 executed without errors:
 ```
 
 Memory read/write patterns (`0xAA55AA55AA55AA55`) written to allocated physical frames were verified bit-exact and subsequently released back to the free frame pool.
+

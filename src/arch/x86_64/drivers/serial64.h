@@ -14,3 +14,4 @@ void serial64_print_dec(uint64_t val);
 void serial64_printf(const char* fmt, ...);
 
 #endif /* ELSEA_X86_64_SERIAL64_H */
+

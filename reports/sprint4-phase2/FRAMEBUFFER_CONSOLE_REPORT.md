@@ -89,3 +89,4 @@ During the boot test run, the console initialized at row 4 below the header bar,
 
 A lossless PNG screenshot was captured from the running QEMU instance via QMP screendump and preserved in the artifacts repository:
 - Artifact: [`uefi_kernel64_screenshot.png`](file:///home/ubuntu/.gemini/antigravity/brain/d027ff1d-65a5-47cb-a77f-31211c76b5d9/uefi_kernel64_screenshot.png).
+
