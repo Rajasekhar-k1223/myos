@@ -20,6 +20,7 @@ extern void isr32(void); extern void isr33(void); extern void isr34(void); exter
 extern void isr36(void); extern void isr37(void); extern void isr38(void); extern void isr39(void);
 extern void isr40(void); extern void isr41(void); extern void isr42(void); extern void isr43(void);
 extern void isr44(void); extern void isr45(void); extern void isr46(void); extern void isr47(void);
+extern void isr128(void);
 
 void idt64_set_gate(int num, uint64_t handler, uint16_t selector, uint8_t ist, uint8_t flags) {
     if (num < 0 || num >= IDT_MAX_ENTRIES) return;
@@ -50,6 +51,9 @@ void idt64_init(void) {
         uint8_t ist = (i == 8) ? 1 : 0; /* Vector 8 (Double Fault) uses IST1 stack */
         idt64_set_gate(i, (uint64_t)isrs[i], GDT64_KERNEL_CODE, ist, 0x8E); /* 64-bit Interrupt Gate, DPL 0 */
     }
+
+    /* Register System Call Gate (Vector 128 / 0x80) with DPL 3 (0xEE) */
+    idt64_set_gate(128, (uint64_t)isr128, GDT64_KERNEL_CODE, 0, 0xEE);
 
     /* Load IDTR */
     g_idtr.limit = sizeof(g_idt) - 1;

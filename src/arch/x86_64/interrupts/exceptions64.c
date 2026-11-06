@@ -2,10 +2,17 @@
 #include "../cpu/cpu64.h"
 #include "../drivers/serial64.h"
 #include "../drivers/fbconsole64.h"
+#include "../kernel/syscall64.h"
+#include "../kernel/scheduler64.h"
+#include "../kernel/process64.h"
 
 volatile bool g_expecting_page_fault = false;
 volatile bool g_page_fault_occurred  = false;
 volatile uint64_t g_page_fault_recovery_rip = 0;
+
+volatile bool g_expecting_gp_fault = false;
+volatile bool g_gp_fault_occurred  = false;
+volatile uint64_t g_gp_fault_recovery_rip = 0;
 
 static const char* exception_names[32] = {
     "Divide-by-Zero (#DE)",
@@ -41,6 +48,43 @@ static const char* exception_names[32] = {
 void exception_handler64(registers64_t* regs) {
     if (!regs) return;
 
+    /* Handle Syscall Dispatch (Vector 128 / 0x80) */
+    if (regs->int_no == 128) {
+        syscall64_handler(regs);
+        return;
+    }
+
+    /* Handle PIT Timer Tick (Vector 32 / IRQ 0) */
+    if (regs->int_no == 32) {
+        scheduler64_tick(regs);
+        return;
+    }
+
+    /* Handle General Protection Fault (#GP, Vector 13) */
+    if (regs->int_no == 13) {
+        if (g_expecting_gp_fault) {
+            g_gp_fault_occurred = true;
+            serial64_printf("[GP-TEST] Caught expected #GP! Error Code: 0x%x, RIP: 0x%x\n",
+                            regs->err_code, regs->rip);
+            if (g_gp_fault_recovery_rip != 0) {
+                regs->rip = g_gp_fault_recovery_rip;
+                return;
+            }
+        }
+
+        /* Check if exception occurred in User Mode (Ring 3, CS = 0x1B) */
+        if (regs->cs == 0x1B) {
+            process64_t* cur = process64_get_current();
+            serial64_printf("[SECURITY] #GP (General Protection Fault) in User Process '%s' (PID %d) at RIP 0x%x!\n",
+                            cur ? cur->name : "unknown", cur ? cur->pid : 0, regs->rip);
+            fbconsole64_printf("\n[USER FAULT] #GP in process '%s' (PID %d) at 0x%x. Terminating.\n",
+                               cur ? cur->name : "unknown", cur ? cur->pid : 0, regs->rip);
+            process64_exit(132); /* Terminate user process */
+            scheduler64_switch(regs);
+            return;
+        }
+    }
+
     /* Handle Page Fault (#PF, Vector 14) */
     if (regs->int_no == 14) {
         uint64_t fault_addr = read_cr2();
@@ -57,6 +101,18 @@ void exception_handler64(registers64_t* regs) {
                 regs->rip = g_page_fault_recovery_rip;
                 return;
             }
+        }
+
+        /* Check if exception occurred in User Mode (Ring 3, CS = 0x1B) */
+        if (regs->cs == 0x1B) {
+            process64_t* cur = process64_get_current();
+            serial64_printf("[SECURITY] #PF (Page Fault) in User Process '%s' (PID %d) at RIP 0x%x, CR2: 0x%x!\n",
+                            cur ? cur->name : "unknown", cur ? cur->pid : 0, regs->rip, fault_addr);
+            fbconsole64_printf("\n[USER FAULT] #PF in process '%s' (PID %d) at 0x%x (CR2: 0x%x). Terminating.\n",
+                               cur ? cur->name : "unknown", cur ? cur->pid : 0, regs->rip, fault_addr);
+            process64_exit(139); /* Terminate user process */
+            scheduler64_switch(regs);
+            return;
         }
 
         /* Fatal Page Fault */

@@ -14,6 +14,13 @@
 #include "rootfs64.h"
 #include "fs_tests64.h"
 #include "panic64.h"
+#include "elf64.h"
+#include "process64.h"
+#include "scheduler64.h"
+#include "syscall64.h"
+#include "userspace_tests64.h"
+#include "../cpu/ring3.h"
+#include "../drivers/pit64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 1. Low-level Serial Initialization */
@@ -220,19 +227,60 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     fbconsole64_printf("[TESTS] Filesystem Verification Suite: COMPLETED\n");
 
     /* ───────────────────────────────────────────────────────────────────────
-       FINAL PHASE 3 SUMMARY
+       SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1
        ─────────────────────────────────────────────────────────────────────── */
     serial64_print("\n=======================================================\n");
-    serial64_print("   ALL SPRINT 4 PHASE 3 FILESYSTEM TESTS COMPLETED!    \n");
+    serial64_print("  ELSEA OS – Sprint 4 Phase 4: Userspace & PID 1       \n");
     serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 4 Phase 4: Native ELF64 Userspace ---\n");
 
-    fbconsole64_set_color(0x0022C55E, 0x000F172A); /* Bright green text */
-    fbconsole64_printf("\n>>> SPRINT 4 PHASE 3 CERTIFICATION COMPLETE <<<\n");
-    fbconsole64_set_color(0x00FFFFFF, 0x000F172A);
-    fbconsole64_printf("Persistent root active. Ready for userspace. System halted.\n");
+    /* 1. Initialize Syscall Subsystem */
+    syscall64_init();
+    fbconsole64_printf("[INIT] 64-Bit System Calls (int 0x80): Ready\n");
 
-    /* System enters clean halt state */
+    /* 2. Initialize PIT Timer */
+    pit64_init(100);
+    fbconsole64_printf("[INIT] 8259 PIC & PIT Timer (100 Hz): Online\n");
+
+    /* 3. Initialize Process Management & Kernel Idle Task */
+    process64_init();
+    fbconsole64_printf("[INIT] Process Manager (PID 0 active): Ready\n");
+
+    /* 4. Initialize Preemptive Round-Robin Scheduler */
+    scheduler64_init();
+    fbconsole64_printf("[INIT] Preemptive Scheduler (Quantum: 20 ms): Ready\n");
+
+    /* 5. Run In-Kernel Userspace Verification Suite (Tests A through K) */
+    userspace_tests64_run_all();
+
+    /* 6. Launch PID 1 (/sbin/init.elf) from Persistent Root */
+    serial64_print("[INIT] Launching PID 1 from /sbin/init.elf...\n");
+    fbconsole64_printf("[INIT] Spawning /sbin/init.elf as PID 1...\n");
+    process64_t* init_proc = process64_create_user("init", "/sbin/init.elf", 0);
+    if (!init_proc) {
+        serial64_print("[INIT] Fallback: Trying /bin/init64.elf...\n");
+        init_proc = process64_create_user("init", "/bin/init64.elf", 0);
+    }
+
+    if (init_proc) {
+        serial64_printf("[INIT] PID 1 successfully created! (Entry: 0x%x, Stack: 0x%x)\n",
+                        init_proc->entry_point, init_proc->user_stack_top);
+        fbconsole64_printf("[INIT] PID 1 created: /sbin/init.elf (Ring 3)\n");
+
+        /* Switch into PID 1 via ring3_enter64 */
+        process64_set_current(init_proc);
+        scheduler64_enable(true);
+        serial64_print("[INIT] Transitioning to Ring 3 (User Mode)...\n");
+        fbconsole64_printf("[INIT] Entering Ring 3 User Mode...\n");
+
+        ring3_enter64(init_proc->entry_point, init_proc->user_stack_top, init_proc->cr3, 0);
+    } else {
+        serial64_print("[INIT] ERROR: Failed to launch PID 1!\n");
+        fbconsole64_printf("[ERR] Failed to spawn PID 1!\n");
+    }
+
+    /* Idle loop */
     while (1) {
-        __asm__ volatile ("cli; hlt");
+        __asm__ volatile ("hlt");
     }
 }

@@ -19,8 +19,12 @@
 
 void vmm64_init(const elsea_uefi_boot_info_t* bi);
 bool vmm64_map_page(uint64_t virt, uint64_t phys, uint64_t flags);
+bool vmm64_map_page_in(uint64_t* pml4, uint64_t virt, uint64_t phys, uint64_t flags);
 void vmm64_unmap_page(uint64_t virt);
+void vmm64_unmap_page_in(uint64_t* pml4, uint64_t virt);
 uint64_t vmm64_get_pml4(void);
+uint64_t* vmm64_create_pml4(void);
+void vmm64_switch_pml4(uint64_t pml4_phys);
 void vmm64_test_page_fault(void);
 
 #endif /* ELSEA_X86_64_VMM64_H */

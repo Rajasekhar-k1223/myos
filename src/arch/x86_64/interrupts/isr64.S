@@ -68,6 +68,9 @@ ISR_NOERRCODE 45
 ISR_NOERRCODE 46
 ISR_NOERRCODE 47
 
+/* Vector 128 (0x80) for 64-bit Syscall Interface */
+ISR_NOERRCODE 128
+
 isr_common_stub:
     /* Save all 64-bit general purpose registers */
     pushq %rax

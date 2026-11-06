@@ -189,15 +189,21 @@ run: elsea.iso disk.img ext2_disk.img nvme_disk.img
 	    -vga std
 
 
-# ─── Native x86-64 Kernel Targets (Sprint 4 Phase 3) ────────────────────────
+# ─── Native x86-64 Kernel Targets (Sprint 4 Phase 4) ────────────────────────
 KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/kernel/panic64.c \
                   src/arch/x86_64/kernel/kmain64.c \
                   src/arch/x86_64/kernel/initrd64.c \
                   src/arch/x86_64/kernel/rootfs64.c \
                   src/arch/x86_64/kernel/fs_tests64.c \
+                  src/arch/x86_64/kernel/elf64.c \
+                  src/arch/x86_64/kernel/process64.c \
+                  src/arch/x86_64/kernel/scheduler64.c \
+                  src/arch/x86_64/kernel/syscall64.c \
+                  src/arch/x86_64/kernel/userspace_tests64.c \
                   src/arch/x86_64/drivers/serial64.c \
                   src/arch/x86_64/drivers/fbconsole64.c \
+                  src/arch/x86_64/drivers/pit64.c \
                   src/arch/x86_64/cpu/gdt64.c \
                   src/arch/x86_64/cpu/cpu64.c \
                   src/arch/x86_64/cpu/cpuid64.c \
@@ -215,7 +221,8 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/shared/config/sysconfig.c
 
 KERNEL64_SRCS_S = src/arch/x86_64/boot/entry.S \
-                  src/arch/x86_64/interrupts/isr64.S
+                  src/arch/x86_64/interrupts/isr64.S \
+                  src/arch/x86_64/cpu/ring3.S
 
 KERNEL64_OBJS = $(KERNEL64_SRCS_C:.c=.o) $(KERNEL64_SRCS_S:.S=.o)
 
@@ -234,10 +241,23 @@ kernel64.elf: $(KERNEL64_OBJS) src/arch/x86_64/boot/linker64.ld
 kernel64.bin: kernel64.elf
 	objcopy -O binary $< $@
 
+# ─── Native 64-bit Userspace Targets (Sprint 4 Phase 4) ────────────────────
+src/user64/%.o: src/user64/%.c
+	gcc -m64 -ffreestanding -fno-pie -fno-stack-protector -c $< -o $@
+
+src/user64/%.o: src/user64/%.S
+	gcc -m64 -c $< -o $@
+
+init64.elf: src/user64/crt0_64.o src/user64/init64.o src/user64/libelsea64.o src/user64/user64.ld
+	ld -m elf_x86_64 -T src/user64/user64.ld -static src/user64/crt0_64.o src/user64/init64.o src/user64/libelsea64.o -o $@
+
+sh64.elf: src/user64/crt0_64.o src/user64/sh64.o src/user64/libelsea64.o src/user64/user64.ld
+	ld -m elf_x86_64 -T src/user64/user64.ld -static src/user64/crt0_64.o src/user64/sh64.o src/user64/libelsea64.o -o $@
+
 # ─── UEFI Bootloader Targets ───────────────────────────────────────────────
-initrd64.tar:
+initrd64.tar: init64.elf sh64.elf
 	rm -rf build_initrd64
-	mkdir -p build_initrd64/bin build_initrd64/etc build_initrd64/dev build_initrd64/recovery build_initrd64/mnt
+	mkdir -p build_initrd64/bin build_initrd64/sbin build_initrd64/etc build_initrd64/dev build_initrd64/recovery build_initrd64/mnt
 	echo "ELSEA OS 64-Bit Recovery Environment" > build_initrd64/about.txt
 	echo "Commands: help, ls, cat, sync, reboot" > build_initrd64/commands.txt
 	echo "elseaos" > build_initrd64/etc/hostname
@@ -248,6 +268,9 @@ initrd64.tar:
 	echo "#!/bin/sh" > build_initrd64/recovery/rescue.sh
 	echo "#!/bin/sh" > build_initrd64/init
 	chmod +x build_initrd64/recovery/rescue.sh build_initrd64/init
+	cp init64.elf build_initrd64/sbin/init.elf
+	cp init64.elf build_initrd64/bin/init64.elf
+	cp sh64.elf build_initrd64/bin/sh64.elf
 	@if [ -f initrd/bin/init.elf ]; then cp initrd/bin/init.elf build_initrd64/bin/; fi
 	@if [ -f initrd/bin/ls.elf ]; then cp initrd/bin/ls.elf build_initrd64/bin/ 2>/dev/null || true; fi
 	@if [ -f initrd/bin/cat.elf ]; then cp initrd/bin/cat.elf build_initrd64/bin/ 2>/dev/null || true; fi
@@ -267,7 +290,7 @@ src/uefi/BOOTX64.EFI: src/uefi/main.o src/uefi/kernel_payload.o src/uefi/initrd_
 	ld -shared -Bsymbolic -nostdlib -T src/uefi/uefi.ld src/uefi/main.o src/uefi/kernel_payload.o src/uefi/initrd_payload.o -o src/uefi/bootx64.so
 	objcopy -j .text -j .sdata -j .data -j .rodata -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc --target efi-app-x86_64 src/uefi/bootx64.so $@
 
-uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin initrd64.tar
+uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin initrd64.tar init64.elf sh64.elf
 	dd if=/dev/zero of=uefi_disk.img bs=1M count=256 2>/dev/null
 	printf "label: gpt\nstart=2048, size=131072, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\nstart=133120, size=380000, type=0FC63102-686E-4444-A442-A40EABF692E6\n" | sfdisk uefi_disk.img > /dev/null 2>&1
 	dd if=/dev/zero of=esp_part.img bs=512 count=131072 2>/dev/null
@@ -286,7 +309,7 @@ uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin initrd64.tar
 	rm -f esp_part.img startup.nsh
 	dd if=/dev/zero of=root_part.img bs=512 count=380000 2>/dev/null
 	mke2fs -F -t ext2 -b 1024 -I 128 -O none,filetype,sparse_super -L "elseaos" root_part.img > /dev/null 2>&1
-	printf "mkdir bin\nmkdir etc\nmkdir boot\nmkdir var\nmkdir home\nmkdir tmp\nmkdir dev\nmkdir proc\nmkdir sys\nmkdir usr\nmkdir root\nwrite initrd64.tar /boot/initrd.tar\nwrite initrd/bin/init.elf /bin/init.elf\n" | debugfs -w root_part.img > /dev/null 2>&1
+	printf "mkdir bin\nmkdir sbin\nmkdir etc\nmkdir boot\nmkdir var\nmkdir home\nmkdir tmp\nmkdir dev\nmkdir proc\nmkdir sys\nmkdir usr\nmkdir root\nwrite initrd64.tar /boot/initrd.tar\nwrite init64.elf /sbin/init.elf\nwrite init64.elf /bin/init64.elf\nwrite sh64.elf /bin/sh64.elf\nwrite initrd/bin/init.elf /bin/init.elf\n" | debugfs -w root_part.img > /dev/null 2>&1
 	echo "elseaos" > hostname_tmp.txt && printf "write hostname_tmp.txt /etc/hostname\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f hostname_tmp.txt
 	echo "/dev/sda1 / ext2 rw,relatime 0 1" > fstab_tmp.txt && printf "write fstab_tmp.txt /etc/fstab\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f fstab_tmp.txt
 	echo "persist_mode=verified_active" > elsea_conf_tmp.txt && printf "write elsea_conf_tmp.txt /etc/elsea.conf\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f elsea_conf_tmp.txt

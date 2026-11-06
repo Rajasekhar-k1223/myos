@@ -14,3 +14,4 @@ isodir/
 /tmp/
 initrd64.tar
 build_initrd64/
+__pycache__/
