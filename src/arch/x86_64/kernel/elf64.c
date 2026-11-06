@@ -40,30 +40,43 @@ int elf64_validate(const void* buf, size_t size) {
         return ELF64_ERR_MACHINE;
     }
 
-    /* Type: Executable or Dynamic/PIE */
-    if (ehdr->e_type != ET_EXEC && ehdr->e_type != ET_DYN) {
+    /* Type: Static Executable ET_EXEC only (dynamic linking unsupported) */
+    if (ehdr->e_type != ET_EXEC) {
         return ELF64_ERR_TYPE;
     }
 
     /* Header sizing */
-    if (ehdr->e_ehsize < sizeof(Elf64_Ehdr) || ehdr->e_phentsize < sizeof(Elf64_Phdr)) {
+    if (ehdr->e_ehsize < sizeof(Elf64_Ehdr) || ehdr->e_phentsize < sizeof(Elf64_Phdr) || ehdr->e_phentsize > 1024) {
         return ELF64_ERR_TRUNC;
     }
 
     /* Program header table bounds check */
-    if (ehdr->e_phnum == 0) return ELF64_ERR_BOUNDS;
+    if (ehdr->e_phnum == 0 || ehdr->e_phnum > 64) return ELF64_ERR_BOUNDS;
     uint64_t ph_table_bytes = (uint64_t)ehdr->e_phnum * (uint64_t)ehdr->e_phentsize;
     if (ehdr->e_phoff + ph_table_bytes < ehdr->e_phoff) return ELF64_ERR_BOUNDS;
     if (ehdr->e_phoff + ph_table_bytes > size) return ELF64_ERR_BOUNDS;
 
-    /* Validate PT_LOAD segments */
+    /* Validate Program Headers */
     bool has_executable_segment = false;
     bool entry_in_segment = false;
+    uint32_t load_count = 0;
+    uint64_t load_starts[16];
+    uint64_t load_ends[16];
 
     for (uint16_t i = 0; i < ehdr->e_phnum; i++) {
         const Elf64_Phdr* phdr = (const Elf64_Phdr*)((const uint8_t*)buf + ehdr->e_phoff + (i * ehdr->e_phentsize));
 
+        /* Reject dynamic linking, interp, or relocations */
+        if (phdr->p_type == PT_DYNAMIC || phdr->p_type == PT_INTERP) {
+            return ELF64_ERR_TYPE;
+        }
+
         if (phdr->p_type != PT_LOAD) continue;
+
+        /* W^X Enforcement: Reject segments that are both writable and executable */
+        if ((phdr->p_flags & PF_W) && (phdr->p_flags & PF_X)) {
+            return ELF64_ERR_WX;
+        }
 
         /* File bounds */
         if (phdr->p_offset + phdr->p_filesz < phdr->p_offset) return ELF64_ERR_BOUNDS;
@@ -72,14 +85,36 @@ int elf64_validate(const void* buf, size_t size) {
         /* Memory size must be >= file size */
         if (phdr->p_memsz < phdr->p_filesz) return ELF64_ERR_SEGMENT;
 
-        /* Address range validation: must be user-space (< 0x0000800000000000) and not in null page */
+        /* Address range validation: must be user-space (< 0x00007FFFF0000000) and not in null page */
         if (phdr->p_vaddr < 0x0000000000200000ULL) return ELF64_ERR_SEGMENT;
         if (phdr->p_vaddr + phdr->p_memsz < phdr->p_vaddr) return ELF64_ERR_SEGMENT;
-        if (phdr->p_vaddr + phdr->p_memsz > 0x0000800000000000ULL) return ELF64_ERR_SEGMENT;
+        if (phdr->p_vaddr + phdr->p_memsz > 0x00007FFFF0000000ULL) return ELF64_ERR_SEGMENT;
+
+        /* Alignment check */
+        if (phdr->p_align > 1) {
+            if ((phdr->p_vaddr % phdr->p_align) != (phdr->p_offset % phdr->p_align)) {
+                return ELF64_ERR_SEGMENT;
+            }
+        }
+
+        /* Overlap check against previously seen PT_LOAD segments */
+        uint64_t seg_start = phdr->p_vaddr;
+        uint64_t seg_end = phdr->p_vaddr + phdr->p_memsz;
+        for (uint32_t k = 0; k < load_count; k++) {
+            if (seg_start < load_ends[k] && seg_end > load_starts[k]) {
+                return ELF64_ERR_OVERLAP;
+            }
+        }
+        if (load_count < 16) {
+            load_starts[load_count] = seg_start;
+            load_ends[load_count] = seg_end;
+            load_count++;
+        }
 
         if (phdr->p_flags & PF_X) {
             has_executable_segment = true;
-            if (ehdr->e_entry >= phdr->p_vaddr && ehdr->e_entry < phdr->p_vaddr + phdr->p_memsz) {
+            /* Entry point must be strictly inside initialized file data of an executable segment */
+            if (ehdr->e_entry >= phdr->p_vaddr && ehdr->e_entry < phdr->p_vaddr + phdr->p_filesz) {
                 entry_in_segment = true;
             }
         }
@@ -97,6 +132,9 @@ int elf64_load(const void* buf, size_t size, uint64_t* pml4, uint64_t* out_entry
     if (val_err != ELF64_OK) return val_err;
 
     const Elf64_Ehdr* ehdr = (const Elf64_Ehdr*)buf;
+
+    /* Ensure guard page directly below stack is unmapped */
+    vmm64_unmap_page_in(pml4, USER_STACK_BASE - 4096ULL);
 
     /* 1. Allocate and map User Stack */
     for (uint64_t p = 0; p < USER_STACK_PAGES; p++) {

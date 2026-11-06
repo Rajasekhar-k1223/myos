@@ -174,6 +174,148 @@ uint64_t* vmm64_create_pml4(void) {
     return pml4;
 }
 
+void vmm64_destroy_pml4(uint64_t* pml4) {
+    if (!pml4 || pml4 == g_pml4) return;
+
+    /* PML4[0] contains the user address space */
+    if (pml4[0] & VMM_FLAG_PRESENT) {
+        uint64_t* user_pdpt = (uint64_t*)(pml4[0] & PAGE_MASK);
+        uint64_t* kernel_pdpt = g_pml4 ? (uint64_t*)(g_pml4[0] & PAGE_MASK) : NULL;
+        uint64_t* kernel_pd0 = (kernel_pdpt && (kernel_pdpt[0] & VMM_FLAG_PRESENT)) ?
+                               (uint64_t*)(kernel_pdpt[0] & PAGE_MASK) : NULL;
+
+        /* 1. Free private user entries in PD0 (code, data, heap in 0..1 GiB) */
+        if (user_pdpt[0] & VMM_FLAG_PRESENT) {
+            uint64_t* user_pd0 = (uint64_t*)(user_pdpt[0] & PAGE_MASK);
+            for (int j = 0; j < 512; j++) {
+                /* Only free PTs that were privately modified/allocated */
+                if (kernel_pd0 && user_pd0[j] != kernel_pd0[j]) {
+                    if ((user_pd0[j] & VMM_FLAG_PRESENT) && !(user_pd0[j] & VMM_FLAG_HUGE)) {
+                        uint64_t* pt = (uint64_t*)(user_pd0[j] & PAGE_MASK);
+                        for (int k = 0; k < 512; k++) {
+                            if ((pt[k] & VMM_FLAG_PRESENT) && (pt[k] & VMM_FLAG_USER)) {
+                                pmm64_free_frame(pt[k] & PAGE_MASK);
+                            }
+                        }
+                        pmm64_free_frame((uint64_t)pt);
+                    }
+                }
+            }
+            pmm64_free_frame((uint64_t)user_pd0);
+        }
+
+        /* 2. Free user stack PD at PDPT[511] (0x00007FFFF0000000) */
+        if ((user_pdpt[511] & VMM_FLAG_PRESENT) && (user_pdpt[511] & VMM_FLAG_USER)) {
+            uint64_t* stack_pd = (uint64_t*)(user_pdpt[511] & PAGE_MASK);
+            for (int j = 0; j < 512; j++) {
+                if ((stack_pd[j] & VMM_FLAG_PRESENT) && !(stack_pd[j] & VMM_FLAG_HUGE)) {
+                    uint64_t* pt = (uint64_t*)(stack_pd[j] & PAGE_MASK);
+                    for (int k = 0; k < 512; k++) {
+                        if ((pt[k] & VMM_FLAG_PRESENT) && (pt[k] & VMM_FLAG_USER)) {
+                            pmm64_free_frame(pt[k] & PAGE_MASK);
+                        }
+                    }
+                    pmm64_free_frame((uint64_t)pt);
+                }
+            }
+            pmm64_free_frame((uint64_t)stack_pd);
+        }
+
+        pmm64_free_frame((uint64_t)user_pdpt);
+    }
+
+    pmm64_free_frame((uint64_t)pml4);
+}
+
+bool vmm64_check_user_access(uint64_t* pml4, uint64_t vaddr, size_t len, bool write_access) {
+    if (!pml4) pml4 = (uint64_t*)read_cr3();
+    if (!pml4) return false;
+    if (len == 0) return true;
+
+    /* Canonical address and user-space bounds check */
+    if (vaddr < 0x0000000000200000ULL) return false;
+    if (vaddr >= 0x0000800000000000ULL) return false;
+    if (vaddr + len < vaddr) return false;
+    if (vaddr + len > 0x0000800000000000ULL) return false;
+
+    uint64_t start_page = vaddr & ~0xFFFULL;
+    uint64_t end_page = (vaddr + len + 4095ULL) & ~0xFFFULL;
+
+    for (uint64_t page = start_page; page < end_page; page += PAGE_SIZE) {
+        uint32_t pml4_idx = (page >> 39) & 0x1FF;
+        uint32_t pdpt_idx = (page >> 30) & 0x1FF;
+        uint32_t pd_idx   = (page >> 21) & 0x1FF;
+        uint32_t pt_idx   = (page >> 12) & 0x1FF;
+
+        uint64_t pml4e = pml4[pml4_idx];
+        if (!(pml4e & VMM_FLAG_PRESENT) || !(pml4e & VMM_FLAG_USER)) return false;
+        if (write_access && !(pml4e & VMM_FLAG_WRITABLE)) return false;
+
+        uint64_t* pdpt = (uint64_t*)(pml4e & PAGE_MASK);
+        uint64_t pdpte = pdpt[pdpt_idx];
+        if (!(pdpte & VMM_FLAG_PRESENT) || !(pdpte & VMM_FLAG_USER)) return false;
+        if (write_access && !(pdpte & VMM_FLAG_WRITABLE)) return false;
+        if (pdpte & VMM_FLAG_HUGE) continue;
+
+        uint64_t* pd = (uint64_t*)(pdpte & PAGE_MASK);
+        uint64_t pde = pd[pd_idx];
+        if (!(pde & VMM_FLAG_PRESENT) || !(pde & VMM_FLAG_USER)) return false;
+        if (write_access && !(pde & VMM_FLAG_WRITABLE)) return false;
+        if (pde & VMM_FLAG_HUGE) continue;
+
+        uint64_t* pt = (uint64_t*)(pde & PAGE_MASK);
+        uint64_t pte = pt[pt_idx];
+        if (!(pte & VMM_FLAG_PRESENT) || !(pte & VMM_FLAG_USER)) return false;
+        if (write_access && !(pte & VMM_FLAG_WRITABLE)) return false;
+    }
+
+    return true;
+}
+
+int copy_from_user64(void* dst, const void* user_src, size_t len) {
+    if (len == 0) return 0;
+    if (!dst || !user_src) return -14;
+    uint64_t cur_cr3 = read_cr3();
+    if (!vmm64_check_user_access((uint64_t*)cur_cr3, (uint64_t)user_src, len, false)) {
+        return -14;
+    }
+    memcpy(dst, user_src, len);
+    return 0;
+}
+
+int copy_to_user64(void* user_dst, const void* src, size_t len) {
+    if (len == 0) return 0;
+    if (!user_dst || !src) return -14;
+    uint64_t cur_cr3 = read_cr3();
+    if (!vmm64_check_user_access((uint64_t*)cur_cr3, (uint64_t)user_dst, len, true)) {
+        return -14;
+    }
+    memcpy(user_dst, src, len);
+    return 0;
+}
+
+int copy_user_string64(char* dst, const char* user_src, size_t max_len) {
+    if (!dst || !user_src || max_len == 0) return -14;
+    uint64_t cur_cr3 = read_cr3();
+    uint64_t src_addr = (uint64_t)user_src;
+
+    for (size_t i = 0; i < max_len - 1; i++) {
+        uint64_t cur_char_addr = src_addr + i;
+        if ((i == 0) || ((cur_char_addr & 0xFFF) == 0)) {
+            if (!vmm64_check_user_access((uint64_t*)cur_cr3, cur_char_addr, 1, false)) {
+                return -14;
+            }
+        }
+        char c = *(const char*)cur_char_addr;
+        dst[i] = c;
+        if (c == '\0') {
+            return (int)i;
+        }
+    }
+    dst[max_len - 1] = '\0';
+    return (int)(max_len - 1);
+}
+
 void vmm64_switch_pml4(uint64_t pml4_phys) {
     if (pml4_phys != 0) {
         __asm__ volatile ("mov %0, %%cr3" : : "r"(pml4_phys) : "memory");

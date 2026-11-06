@@ -43,6 +43,8 @@
 #define ELF64_ERR_ENTRY    -9
 #define ELF64_ERR_NOMEM    -10
 #define ELF64_ERR_VFS      -11
+#define ELF64_ERR_WX       -12
+#define ELF64_ERR_OVERLAP  -13
 
 typedef struct {
     uint8_t   e_ident[EI_NIDENT];

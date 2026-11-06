@@ -3,12 +3,13 @@
 #include "scheduler64.h"
 #include "elf64.h"
 #include "../cpu/cpu64.h"
+#include "../memory/vmm64.h"
 #include "../drivers/serial64.h"
 #include "../drivers/fbconsole64.h"
 #include "shared/vfs/vfs.h"
 #include <string.h>
 
-#define USER_SPACE_MIN 0x0000000000400000ULL
+#define USER_SPACE_MIN 0x0000000000200000ULL
 #define USER_SPACE_MAX 0x0000800000000000ULL
 
 void syscall64_init(void) {
@@ -18,11 +19,9 @@ void syscall64_init(void) {
 bool syscall64_validate_user_ptr(const void* ptr, size_t len) {
     if (!ptr) return false;
     uint64_t addr = (uint64_t)ptr;
-    if (addr < USER_SPACE_MIN) return false;
-    if (addr >= USER_SPACE_MAX) return false;
-    if (addr + len > USER_SPACE_MAX) return false;
-    if (addr + len < addr) return false; /* Overflow check */
-    return true;
+    if (addr < USER_SPACE_MIN || addr >= USER_SPACE_MAX) return false;
+    if (addr + len > USER_SPACE_MAX || addr + len < addr) return false;
+    return vmm64_check_user_access((uint64_t*)read_cr3(), addr, len, false);
 }
 
 static void resolve_path(const char* in_path, char* out_path, size_t out_len) {
@@ -47,7 +46,7 @@ void syscall64_handler(registers64_t* regs) {
     if (!regs) return;
 
     process64_t* cur = process64_get_current();
-    bool is_user_call = (regs->cs == 0x1B);
+    bool is_user_call = (regs->cs == 0x1B || (regs->cs & 3) == 3);
     uint64_t sys_num = regs->rax;
 
     switch (sys_num) {
@@ -60,62 +59,142 @@ void syscall64_handler(registers64_t* regs) {
 
         case SYS_WRITE: {
             int fd = (int)regs->rdi;
-            const void* buf = (const void*)regs->rsi;
+            const void* u_buf = (const void*)regs->rsi;
             size_t count = (size_t)regs->rdx;
 
-            if (is_user_call && !syscall64_validate_user_ptr(buf, count)) {
+            if (count > 0x1000000) { /* 16 MiB max write */
+                regs->rax = (uint64_t)-22; /* -EINVAL */
+                break;
+            }
+
+            if (is_user_call && !syscall64_validate_user_ptr(u_buf, count)) {
                 regs->rax = (uint64_t)-14; /* -EFAULT */
                 break;
             }
 
             if (fd == 1 || fd == 2) {
-                const char* s = (const char*)buf;
-                for (size_t i = 0; i < count; i++) {
-                    serial64_putc(s[i]);
-                    fbconsole64_putc(s[i]);
+                char chunk[256];
+                size_t remaining = count;
+                const char* src = (const char*)u_buf;
+
+                while (remaining > 0) {
+                    size_t to_copy = (remaining < sizeof(chunk)) ? remaining : sizeof(chunk);
+                    if (is_user_call) {
+                        if (copy_from_user64(chunk, src, to_copy) != 0) {
+                            regs->rax = (uint64_t)-14;
+                            return;
+                        }
+                    } else {
+                        memcpy(chunk, src, to_copy);
+                    }
+                    for (size_t i = 0; i < to_copy; i++) {
+                        serial64_putc(chunk[i]);
+                        fbconsole64_putc(chunk[i]);
+                    }
+                    src += to_copy;
+                    remaining -= to_copy;
                 }
                 regs->rax = count;
             } else if (fd >= 3 && fd < MAX_FD_PER_PROCESS && cur && cur->fds[fd].used) {
                 proc_fd_t* pfd = &cur->fds[fd];
-                int written = vfs64_write(pfd->vfs_fd, buf, count);
-                regs->rax = written;
+                char chunk[512];
+                size_t remaining = count;
+                const char* src = (const char*)u_buf;
+                size_t total_written = 0;
+
+                while (remaining > 0) {
+                    size_t to_copy = (remaining < sizeof(chunk)) ? remaining : sizeof(chunk);
+                    if (is_user_call) {
+                        if (copy_from_user64(chunk, src, to_copy) != 0) {
+                            regs->rax = (uint64_t)-14;
+                            return;
+                        }
+                    } else {
+                        memcpy(chunk, src, to_copy);
+                    }
+                    int written = vfs64_write(pfd->vfs_fd, chunk, to_copy);
+                    if (written <= 0) break;
+                    total_written += written;
+                    src += written;
+                    remaining -= written;
+                    if ((size_t)written < to_copy) break;
+                }
+                regs->rax = total_written;
             } else {
-                regs->rax = (uint64_t)-1; /* -EBADF */
+                regs->rax = (uint64_t)-9; /* -EBADF */
             }
             break;
         }
 
         case SYS_READ: {
             int fd = (int)regs->rdi;
-            void* buf = (void*)regs->rsi;
+            void* u_buf = (void*)regs->rsi;
             size_t count = (size_t)regs->rdx;
 
-            if (is_user_call && !syscall64_validate_user_ptr(buf, count)) {
+            if (count > 0x1000000) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            if (is_user_call && !vmm64_check_user_access((uint64_t*)read_cr3(), (uint64_t)u_buf, count, true)) {
                 regs->rax = (uint64_t)-14; /* -EFAULT */
                 break;
             }
 
             if (fd >= 3 && fd < MAX_FD_PER_PROCESS && cur && cur->fds[fd].used) {
                 proc_fd_t* pfd = &cur->fds[fd];
-                int bytes_read = vfs64_read(pfd->vfs_fd, buf, count);
-                regs->rax = bytes_read;
+                char chunk[512];
+                size_t remaining = count;
+                char* dst = (char*)u_buf;
+                size_t total_read = 0;
+
+                while (remaining > 0) {
+                    size_t to_read = (remaining < sizeof(chunk)) ? remaining : sizeof(chunk);
+                    int bytes = vfs64_read(pfd->vfs_fd, chunk, to_read);
+                    if (bytes <= 0) break;
+
+                    if (is_user_call) {
+                        if (copy_to_user64(dst, chunk, bytes) != 0) {
+                            regs->rax = (uint64_t)-14;
+                            return;
+                        }
+                    } else {
+                        memcpy(dst, chunk, bytes);
+                    }
+                    total_read += bytes;
+                    dst += bytes;
+                    remaining -= bytes;
+                    if ((size_t)bytes < to_read) break;
+                }
+                regs->rax = total_read;
             } else {
-                regs->rax = (uint64_t)-1; /* -EBADF */
+                regs->rax = (uint64_t)-9; /* -EBADF */
             }
             break;
         }
 
         case SYS_OPEN: {
-            const char* path = (const char*)regs->rdi;
+            const char* u_path = (const char*)regs->rdi;
             int flags = (int)regs->rsi;
 
-            if (is_user_call && !syscall64_validate_user_ptr(path, 1)) {
-                regs->rax = (uint64_t)-14;
+            char kpath[256];
+            if (is_user_call) {
+                if (copy_user_string64(kpath, u_path, sizeof(kpath)) < 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                strncpy(kpath, u_path, sizeof(kpath) - 1);
+                kpath[sizeof(kpath) - 1] = '\0';
+            }
+
+            if (kpath[0] == '\0') {
+                regs->rax = (uint64_t)-2; /* -ENOENT */
                 break;
             }
 
             char full_path[256];
-            resolve_path(path, full_path, sizeof(full_path));
+            resolve_path(kpath, full_path, sizeof(full_path));
 
             int kfd = vfs64_open(full_path, flags ? flags : VFS_RDWR);
             if (kfd < 0) {
@@ -156,7 +235,7 @@ void syscall64_handler(registers64_t* regs) {
                 cur->fds[fd].vfs_fd = -1;
                 regs->rax = 0;
             } else {
-                regs->rax = (uint64_t)-1; /* -EBADF */
+                regs->rax = (uint64_t)-9; /* -EBADF */
             }
             break;
         }
@@ -167,16 +246,22 @@ void syscall64_handler(registers64_t* regs) {
         }
 
         case SYS_STAT: {
-            const char* path = (const char*)regs->rdi;
-            elsea_stat_t* st = (elsea_stat_t*)regs->rsi;
+            const char* u_path = (const char*)regs->rdi;
+            elsea_stat_t* u_st = (elsea_stat_t*)regs->rsi;
 
-            if (is_user_call && (!syscall64_validate_user_ptr(path, 1) || !syscall64_validate_user_ptr(st, sizeof(elsea_stat_t)))) {
-                regs->rax = (uint64_t)-14;
-                break;
+            char kpath[256];
+            if (is_user_call) {
+                if (copy_user_string64(kpath, u_path, sizeof(kpath)) < 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                strncpy(kpath, u_path, sizeof(kpath) - 1);
+                kpath[sizeof(kpath) - 1] = '\0';
             }
 
             char full_path[256];
-            resolve_path(path, full_path, sizeof(full_path));
+            resolve_path(kpath, full_path, sizeof(full_path));
 
             int kfd = vfs64_open(full_path, VFS_RDONLY);
             if (kfd < 0) {
@@ -184,51 +269,83 @@ void syscall64_handler(registers64_t* regs) {
                 break;
             }
 
-            st->size = 64; /* Found */
-            st->flags = 1;
-            st->inode = (uint32_t)kfd + 10;
+            elsea_stat_t kst;
+            kst.size = 64;
+            kst.flags = 1;
+            kst.inode = (uint32_t)kfd + 10;
             vfs64_close(kfd);
+
+            if (is_user_call) {
+                if (copy_to_user64(u_st, &kst, sizeof(kst)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(u_st, &kst, sizeof(kst));
+            }
             regs->rax = 0;
             break;
         }
 
         case SYS_READDIR: {
-            const char* path = (const char*)regs->rdi;
+            const char* u_path = (const char*)regs->rdi;
             int index = (int)regs->rsi;
-            elsea_dirent_t* dent = (elsea_dirent_t*)regs->rdx;
+            elsea_dirent_t* u_dent = (elsea_dirent_t*)regs->rdx;
 
-            if (is_user_call && (!syscall64_validate_user_ptr(path, 1) || !syscall64_validate_user_ptr(dent, sizeof(elsea_dirent_t)))) {
-                regs->rax = (uint64_t)-14;
-                break;
+            char kpath[256];
+            if (is_user_call) {
+                if (copy_user_string64(kpath, u_path, sizeof(kpath)) < 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                strncpy(kpath, u_path, sizeof(kpath) - 1);
+                kpath[sizeof(kpath) - 1] = '\0';
             }
 
             char full_path[256];
-            resolve_path(path, full_path, sizeof(full_path));
+            resolve_path(kpath, full_path, sizeof(full_path));
 
             char names[32][64];
             int num = vfs64_readdir(full_path, names, 32);
             if (num > 0 && index < num) {
-                strncpy(dent->name, names[index], sizeof(dent->name) - 1);
-                dent->name[sizeof(dent->name) - 1] = '\0';
-                dent->size = 0;
-                dent->type = 1;
+                elsea_dirent_t kdent;
+                strncpy(kdent.name, names[index], sizeof(kdent.name) - 1);
+                kdent.name[sizeof(kdent.name) - 1] = '\0';
+                kdent.size = 0;
+                kdent.type = 1;
+
+                if (is_user_call) {
+                    if (copy_to_user64(u_dent, &kdent, sizeof(kdent)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    memcpy(u_dent, &kdent, sizeof(kdent));
+                }
                 regs->rax = 0;
             } else {
-                regs->rax = (uint64_t)-1; /* End of directory */
+                regs->rax = (uint64_t)-1;
             }
             break;
         }
 
         case SYS_CREATE: {
-            const char* path = (const char*)regs->rdi;
+            const char* u_path = (const char*)regs->rdi;
 
-            if (is_user_call && !syscall64_validate_user_ptr(path, 1)) {
-                regs->rax = (uint64_t)-14;
-                break;
+            char kpath[256];
+            if (is_user_call) {
+                if (copy_user_string64(kpath, u_path, sizeof(kpath)) < 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                strncpy(kpath, u_path, sizeof(kpath) - 1);
+                kpath[sizeof(kpath) - 1] = '\0';
             }
 
             char full_path[256];
-            resolve_path(path, full_path, sizeof(full_path));
+            resolve_path(kpath, full_path, sizeof(full_path));
             vfs64_create_file(full_path, "", 0);
 
             int kfd = vfs64_open(full_path, VFS_RDWR);
@@ -260,29 +377,41 @@ void syscall64_handler(registers64_t* regs) {
         }
 
         case SYS_UNLINK: {
-            const char* path = (const char*)regs->rdi;
+            const char* u_path = (const char*)regs->rdi;
 
-            if (is_user_call && !syscall64_validate_user_ptr(path, 1)) {
-                regs->rax = (uint64_t)-14;
-                break;
+            char kpath[256];
+            if (is_user_call) {
+                if (copy_user_string64(kpath, u_path, sizeof(kpath)) < 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                strncpy(kpath, u_path, sizeof(kpath) - 1);
+                kpath[sizeof(kpath) - 1] = '\0';
             }
 
             char full_path[256];
-            resolve_path(path, full_path, sizeof(full_path));
+            resolve_path(kpath, full_path, sizeof(full_path));
             regs->rax = (uint64_t)vfs64_unlink(full_path);
             break;
         }
 
         case SYS_MKDIR: {
-            const char* path = (const char*)regs->rdi;
+            const char* u_path = (const char*)regs->rdi;
 
-            if (is_user_call && !syscall64_validate_user_ptr(path, 1)) {
-                regs->rax = (uint64_t)-14;
-                break;
+            char kpath[256];
+            if (is_user_call) {
+                if (copy_user_string64(kpath, u_path, sizeof(kpath)) < 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                strncpy(kpath, u_path, sizeof(kpath) - 1);
+                kpath[sizeof(kpath) - 1] = '\0';
             }
 
             char full_path[256];
-            resolve_path(path, full_path, sizeof(full_path));
+            resolve_path(kpath, full_path, sizeof(full_path));
             regs->rax = (uint64_t)vfs64_mkdir(full_path);
             break;
         }
@@ -312,9 +441,9 @@ void syscall64_handler(registers64_t* regs) {
 
         case SYS_WAIT: {
             int pid = (int)regs->rdi;
-            int* status = (int*)regs->rsi;
+            int* u_status = (int*)regs->rsi;
 
-            if (is_user_call && status && !syscall64_validate_user_ptr(status, sizeof(int))) {
+            if (is_user_call && u_status && !vmm64_check_user_access((uint64_t*)read_cr3(), (uint64_t)u_status, sizeof(int), true)) {
                 regs->rax = (uint64_t)-14;
                 break;
             }
@@ -336,12 +465,18 @@ void syscall64_handler(registers64_t* regs) {
             }
 
             if (dead_child) {
-                if (status) *status = dead_child->exit_code;
+                int kstatus = dead_child->exit_code;
+                if (u_status) {
+                    if (is_user_call) {
+                        copy_to_user64(u_status, &kstatus, sizeof(int));
+                    } else {
+                        *u_status = kstatus;
+                    }
+                }
                 uint32_t cpid = dead_child->pid;
                 process64_destroy(dead_child);
                 regs->rax = cpid;
             } else if (found_child) {
-                /* Children exist but still running: yield and retry later */
                 regs->rax = (uint64_t)-11; /* -EAGAIN */
                 scheduler64_yield(regs);
             } else {
@@ -351,17 +486,22 @@ void syscall64_handler(registers64_t* regs) {
         }
 
         case SYS_EXEC: {
-            const char* path = (const char*)regs->rdi;
+            const char* u_path = (const char*)regs->rdi;
 
-            if (is_user_call && !syscall64_validate_user_ptr(path, 1)) {
-                regs->rax = (uint64_t)-14;
-                break;
+            char kpath[256];
+            if (is_user_call) {
+                if (copy_user_string64(kpath, u_path, sizeof(kpath)) < 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                strncpy(kpath, u_path, sizeof(kpath) - 1);
+                kpath[sizeof(kpath) - 1] = '\0';
             }
 
             char full_path[256];
-            resolve_path(path, full_path, sizeof(full_path));
+            resolve_path(kpath, full_path, sizeof(full_path));
 
-            /* Extract file name for process name */
             const char* bname = full_path;
             for (const char* p = full_path; *p; p++) {
                 if (*p == '/' && *(p+1)) bname = p + 1;
@@ -388,26 +528,41 @@ void syscall64_handler(registers64_t* regs) {
         }
 
         case SYS_PS: {
-            elsea_proc_info_t* buf = (elsea_proc_info_t*)regs->rdi;
+            elsea_proc_info_t* u_buf = (elsea_proc_info_t*)regs->rdi;
             int max_entries = (int)regs->rsi;
 
-            if (is_user_call && !syscall64_validate_user_ptr(buf, sizeof(elsea_proc_info_t) * max_entries)) {
+            if (max_entries <= 0 || max_entries > MAX_PROCESSES) {
+                regs->rax = (uint64_t)-22; /* -EINVAL */
+                break;
+            }
+
+            if (is_user_call && !vmm64_check_user_access((uint64_t*)read_cr3(), (uint64_t)u_buf, sizeof(elsea_proc_info_t) * max_entries, true)) {
                 regs->rax = (uint64_t)-14;
                 break;
             }
 
+            elsea_proc_info_t kinfo[16];
             int count = 0;
             for (int i = 0; i < MAX_PROCESSES && count < max_entries; i++) {
                 process64_t* p = process64_get_by_index(i);
                 if (p && p->state != PROCESS_STATE_UNUSED) {
-                    buf[count].pid = p->pid;
-                    buf[count].ppid = p->ppid;
-                    buf[count].state = (uint32_t)p->state;
-                    buf[count].cpu_ticks = p->cpu_ticks;
-                    strncpy(buf[count].name, p->name, sizeof(buf[count].name) - 1);
-                    buf[count].name[sizeof(buf[count].name) - 1] = '\0';
+                    kinfo[count].pid = p->pid;
+                    kinfo[count].ppid = p->ppid;
+                    kinfo[count].state = (uint32_t)p->state;
+                    kinfo[count].cpu_ticks = p->cpu_ticks;
+                    strncpy(kinfo[count].name, p->name, sizeof(kinfo[count].name) - 1);
+                    kinfo[count].name[sizeof(kinfo[count].name) - 1] = '\0';
                     count++;
                 }
+            }
+
+            if (is_user_call) {
+                if (copy_to_user64(u_buf, kinfo, count * sizeof(elsea_proc_info_t)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(u_buf, kinfo, count * sizeof(elsea_proc_info_t));
             }
             regs->rax = count;
             break;

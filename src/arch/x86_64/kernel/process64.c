@@ -5,6 +5,7 @@
 #include "../cpu/gdt64.h"
 #include "../cpu/cpu64.h"
 #include "../drivers/serial64.h"
+#include "../drivers/fbconsole64.h"
 #include <string.h>
 
 static process64_t g_process_table[MAX_PROCESSES];
@@ -89,6 +90,23 @@ process64_t* process64_get_by_index(int index) {
     return NULL;
 }
 
+static uint32_t allocate_pid(void) {
+    for (int attempts = 0; attempts < 32768; attempts++) {
+        uint32_t candidate = g_next_pid++;
+        if (g_next_pid >= 32768) g_next_pid = 1;
+        if (candidate == 0) continue;
+        bool in_use = false;
+        for (int i = 0; i < MAX_PROCESSES; i++) {
+            if (g_process_table[i].state != PROCESS_STATE_UNUSED && g_process_table[i].pid == candidate) {
+                in_use = true;
+                break;
+            }
+        }
+        if (!in_use) return candidate;
+    }
+    return 0;
+}
+
 static process64_t* allocate_pcb(void) {
     for (int i = 1; i < MAX_PROCESSES; i++) {
         if (g_process_table[i].state == PROCESS_STATE_UNUSED) {
@@ -133,7 +151,7 @@ process64_t* process64_create_user_from_mem(const char* name, const void* elf_da
         return NULL;
     }
 
-    proc->pid = g_next_pid++;
+    proc->pid = allocate_pid();
     proc->ppid = ppid;
     strncpy(proc->name, name, sizeof(proc->name) - 1);
     proc->state = PROCESS_STATE_READY;
@@ -198,7 +216,7 @@ process64_t* process64_create_user(const char* name, const char* vfs_path, uint3
         return NULL;
     }
 
-    proc->pid = g_next_pid++;
+    proc->pid = allocate_pid();
     proc->ppid = ppid;
     strncpy(proc->name, name, sizeof(proc->name) - 1);
     proc->state = PROCESS_STATE_READY;
@@ -233,6 +251,14 @@ void process64_exit(int code) {
         return;
     }
 
+    if (g_current_proc->pid == 1) {
+        serial64_printf("\n[KERNEL PANIC] Fatal: init (PID 1) exited with code %d!\n", code);
+        fbconsole64_printf("\n*** KERNEL PANIC: init (PID 1) exited with code %d! Halting. ***\n", code);
+        while (1) {
+            __asm__ volatile ("cli; hlt");
+        }
+    }
+
     g_current_proc->exit_code = code;
     g_current_proc->state = PROCESS_STATE_ZOMBIE;
     serial64_printf("[PROC64] Process '%s' (PID %d) exited with code %d\n",
@@ -250,6 +276,25 @@ void process64_exit(int code) {
 
 void process64_destroy(process64_t* proc) {
     if (!proc || proc->pid == 0) return;
+
+    /* Free private address space */
+    if (proc->cr3 && proc->cr3 != vmm64_get_pml4()) {
+        if (read_cr3() == proc->cr3) {
+            vmm64_switch_pml4(vmm64_get_pml4());
+        }
+        vmm64_destroy_pml4((uint64_t*)proc->cr3);
+        proc->cr3 = 0;
+    }
+
+    /* Free 16 KiB kernel stack (4 physical frames) */
+    if (proc->kernel_stack_base) {
+        for (int i = 0; i < 4; i++) {
+            pmm64_free_frame(proc->kernel_stack_base + (i * 4096));
+        }
+        proc->kernel_stack_base = 0;
+        proc->kernel_stack_top = 0;
+    }
+
     proc->state = PROCESS_STATE_UNUSED;
     memset(proc, 0, sizeof(process64_t));
 }
