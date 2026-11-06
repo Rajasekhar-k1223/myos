@@ -85,7 +85,9 @@ lvgl_patch:
 		touch .patched; \
 	fi
 
-all: lvgl_patch elsea.iso
+all: bios
+
+bios: lvgl_patch elsea.iso
 
 src/trampoline.h: src/trampoline.asm
 	nasm -f bin src/trampoline.asm -o src/trampoline.bin
@@ -187,19 +189,57 @@ run: elsea.iso disk.img ext2_disk.img nvme_disk.img
 	    -vga std
 
 
-# ─── UEFI Bootloader Targets ───────────────────────────────────────────────
-src/uefi/BOOTX64.EFI: src/uefi/main.c src/uefi/efi_types.h src/uefi/boot_info.h src/uefi/uefi.ld
-	gcc -O2 -fno-stack-protector -fpic -fshort-wchar -mno-red-zone -ffreestanding -Wall -Wextra -c src/uefi/main.c -o src/uefi/main.o
-	ld -shared -Bsymbolic -nostdlib -T src/uefi/uefi.ld src/uefi/main.o -o src/uefi/bootx64.so
-	objcopy -j .text -j .sdata -j .data -j .rodata -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc --target efi-app-x86_64 src/uefi/bootx64.so src/uefi/BOOTX64.EFI
+# ─── Native x86-64 Kernel Targets (Sprint 4 Phase 2) ────────────────────────
+KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
+                  src/arch/x86_64/kernel/panic64.c \
+                  src/arch/x86_64/kernel/kmain64.c \
+                  src/arch/x86_64/drivers/serial64.c \
+                  src/arch/x86_64/drivers/fbconsole64.c \
+                  src/arch/x86_64/cpu/gdt64.c \
+                  src/arch/x86_64/cpu/cpu64.c \
+                  src/arch/x86_64/cpu/cpuid64.c \
+                  src/arch/x86_64/interrupts/idt64.c \
+                  src/arch/x86_64/interrupts/exceptions64.c \
+                  src/arch/x86_64/memory/pmm64.c \
+                  src/arch/x86_64/memory/vmm64.c
 
-uefi_disk.img: src/uefi/BOOTX64.EFI
+KERNEL64_SRCS_S = src/arch/x86_64/boot/entry.S \
+                  src/arch/x86_64/interrupts/isr64.S
+
+KERNEL64_OBJS = $(KERNEL64_SRCS_C:.c=.o) $(KERNEL64_SRCS_S:.S=.o)
+
+src/arch/x86_64/%.o: src/arch/x86_64/%.c
+	gcc -m64 -std=gnu99 -ffreestanding -O2 -Wall -Wextra -mno-red-zone -mcmodel=kernel -fno-pie -fno-pic -fno-stack-protector -Isrc -Isrc/shared -c $< -o $@
+
+src/arch/x86_64/%.o: src/arch/x86_64/%.S
+	gcc -m64 -c $< -o $@
+
+kernel64.elf: $(KERNEL64_OBJS) src/arch/x86_64/boot/linker64.ld
+	ld -m elf_x86_64 -nostdlib -T src/arch/x86_64/boot/linker64.ld $(KERNEL64_OBJS) -o $@
+
+kernel64.bin: kernel64.elf
+	objcopy -O binary $< $@
+
+# ─── UEFI Bootloader Targets ───────────────────────────────────────────────
+src/uefi/kernel_payload.o: src/uefi/kernel_payload.S kernel64.bin
+	gcc -c src/uefi/kernel_payload.S -o $@
+
+src/uefi/main.o: src/uefi/main.c src/uefi/efi_types.h src/shared/boot_info.h
+	gcc -O2 -fno-stack-protector -fpic -fshort-wchar -mno-red-zone -ffreestanding -Wall -Wextra -Isrc -Isrc/shared -c src/uefi/main.c -o $@
+
+src/uefi/BOOTX64.EFI: src/uefi/main.o src/uefi/kernel_payload.o src/uefi/uefi.ld
+	ld -shared -Bsymbolic -nostdlib -T src/uefi/uefi.ld src/uefi/main.o src/uefi/kernel_payload.o -o src/uefi/bootx64.so
+	objcopy -j .text -j .sdata -j .data -j .rodata -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc --target efi-app-x86_64 src/uefi/bootx64.so $@
+
+uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin
 	dd if=/dev/zero of=uefi_disk.img bs=1M count=64 2>/dev/null
 	printf "label: gpt\nstart=2048, size=120000, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\n" | sfdisk uefi_disk.img > /dev/null 2>&1
 	dd if=/dev/zero of=part.img bs=512 count=120000 2>/dev/null
 	mformat -i part.img -F ::
-	mmd -i part.img ::/EFI ::/EFI/BOOT
+	mmd -i part.img ::/EFI ::/EFI/BOOT ::/EFI/ELSEA
 	mcopy -i part.img src/uefi/BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+	mcopy -i part.img kernel64.bin ::/EFI/ELSEA/KERNEL64.BIN
+	mcopy -i part.img kernel64.bin ::/EFI/BOOT/KERNEL64.BIN
 	echo "fs0:" > startup.nsh
 	echo "cd \\EFI\\BOOT" >> startup.nsh
 	echo "BOOTX64.EFI" >> startup.nsh
@@ -207,7 +247,15 @@ uefi_disk.img: src/uefi/BOOTX64.EFI
 	dd if=part.img of=uefi_disk.img bs=512 seek=2048 conv=notrunc 2>/dev/null
 	rm -f part.img startup.nsh
 
-uefi: src/uefi/BOOTX64.EFI uefi_disk.img
+uefi: kernel64.bin src/uefi/BOOTX64.EFI uefi_disk.img
+
+uefi-test: uefi_disk.img
+	qemu-system-x86_64 -bios /usr/share/ovmf/OVMF.fd \
+	    -drive file=uefi_disk.img,if=virtio,format=raw \
+	    -net none -serial stdio -display none
+
+bios-test: disk.img
+	python3 test_persistent_root.py
 
 run-uefi-poc: uefi_disk.img
 	qemu-system-x86_64 -bios /usr/share/ovmf/OVMF.fd \
@@ -245,5 +293,7 @@ splash:
 	python3 make_bmp_splash.py $(INPUT_VIDEO) $(FPS) $(RES)
 
 clean:
-	rm -f src/*.o elsea.bin elsea.iso
+	rm -f src/*.o src/storage/*.o src/installer_engine/*.o elsea.bin elsea.iso
+	rm -f src/arch/x86_64/boot/*.o src/arch/x86_64/cpu/*.o src/arch/x86_64/drivers/*.o src/arch/x86_64/interrupts/*.o src/arch/x86_64/kernel/*.o src/arch/x86_64/memory/*.o
+	rm -f src/uefi/*.o src/uefi/*.so src/uefi/BOOTX64.EFI kernel64.elf kernel64.bin
 	rm -rf isodir

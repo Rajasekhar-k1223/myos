@@ -49,6 +49,17 @@ typedef struct {
 #define EFI_GRAPHICS_OUTPUT_PROTOCOL_GUID \
     { 0x9042a9de, 0x23dc, 0x4a38, { 0x96, 0xfb, 0x7a, 0xde, 0xd0, 0x80, 0x51, 0x6a } }
 
+#define EFI_LOADED_IMAGE_PROTOCOL_GUID \
+    { 0x5B1B31A1, 0x9B62, 0x11d2, { 0x8E, 0x3F, 0x00, 0xA0, 0xC9, 0x69, 0x72, 0x3B } }
+
+#define EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_GUID \
+    { 0x964e5b22, 0x6459, 0x11d2, { 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } }
+
+#define EFI_FILE_INFO_ID \
+    { 0x09576e92, 0x6d3f, 0x11d2, { 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b } }
+
+#define EFI_FILE_MODE_READ   0x0000000000000001ULL
+
 typedef struct {
     UINT64 Signature;
     UINT32 Revision;
@@ -61,6 +72,9 @@ typedef struct {
 struct _EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL;
 struct _EFI_BOOT_SERVICES;
 struct _EFI_RUNTIME_SERVICES;
+struct _EFI_FILE_PROTOCOL;
+struct _EFI_SYSTEM_TABLE;
+typedef struct _EFI_SYSTEM_TABLE EFI_SYSTEM_TABLE;
 
 typedef EFI_STATUS (EFIAPI *EFI_TEXT_STRING)(
     struct _EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *This,
@@ -172,6 +186,69 @@ typedef struct _EFI_GRAPHICS_OUTPUT_PROTOCOL {
     EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE      *Mode;
 } EFI_GRAPHICS_OUTPUT_PROTOCOL;
 
+/* File Protocols */
+typedef struct _EFI_FILE_PROTOCOL EFI_FILE_PROTOCOL;
+
+typedef EFI_STATUS (EFIAPI *EFI_FILE_OPEN)(
+    EFI_FILE_PROTOCOL *This,
+    EFI_FILE_PROTOCOL **NewHandle,
+    const CHAR16 *FileName,
+    UINT64 OpenMode,
+    UINT64 Attributes
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FILE_CLOSE)(
+    EFI_FILE_PROTOCOL *This
+);
+
+typedef EFI_STATUS (EFIAPI *EFI_FILE_READ)(
+    EFI_FILE_PROTOCOL *This,
+    UINTN *BufferSize,
+    VOID *Buffer
+);
+
+struct _EFI_FILE_PROTOCOL {
+    UINT64           Revision;
+    EFI_FILE_OPEN    Open;
+    EFI_FILE_CLOSE   Close;
+    VOID            *Delete;
+    EFI_FILE_READ    Read;
+    VOID            *Write;
+    VOID            *GetPosition;
+    VOID            *SetPosition;
+    VOID            *GetInfo;
+    VOID            *SetInfo;
+    VOID            *Flush;
+};
+
+struct _EFI_SIMPLE_FILE_SYSTEM_PROTOCOL;
+
+typedef EFI_STATUS (EFIAPI *EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_OPEN_VOLUME)(
+    struct _EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *This,
+    EFI_FILE_PROTOCOL **Root
+);
+
+typedef struct _EFI_SIMPLE_FILE_SYSTEM_PROTOCOL {
+    UINT64                                       Revision;
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL_OPEN_VOLUME OpenVolume;
+} EFI_SIMPLE_FILE_SYSTEM_PROTOCOL;
+
+typedef struct {
+    UINT32            Revision;
+    EFI_HANDLE        ParentHandle;
+    EFI_SYSTEM_TABLE *SystemTable;
+    EFI_HANDLE        DeviceHandle;
+    VOID             *FilePath;
+    VOID             *Reserved;
+    UINT32            LoadOptionsSize;
+    VOID             *LoadOptions;
+    VOID             *ImageBase;
+    UINT64            ImageSize;
+    EFI_MEMORY_TYPE   ImageCodeType;
+    EFI_MEMORY_TYPE   ImageDataType;
+    VOID             *Unload;
+} EFI_LOADED_IMAGE_PROTOCOL;
+
 typedef EFI_STATUS (EFIAPI *EFI_ALLOCATE_PAGES)(
     EFI_ALLOCATE_TYPE Type,
     EFI_MEMORY_TYPE MemoryType,
@@ -208,6 +285,12 @@ typedef EFI_STATUS (EFIAPI *EFI_LOCATE_PROTOCOL)(
     VOID **Interface
 );
 
+typedef EFI_STATUS (EFIAPI *EFI_HANDLE_PROTOCOL)(
+    EFI_HANDLE Handle,
+    EFI_GUID *Protocol,
+    VOID **Interface
+);
+
 typedef EFI_STATUS (EFIAPI *EFI_EXIT_BOOT_SERVICES)(
     EFI_HANDLE ImageHandle,
     UINTN MapKey
@@ -231,7 +314,7 @@ typedef struct _EFI_BOOT_SERVICES {
     VOID                    *InstallProtocolInterface;
     VOID                    *ReinstallProtocolInterface;
     VOID                    *UninstallProtocolInterface;
-    VOID                    *HandleProtocol;
+    EFI_HANDLE_PROTOCOL      HandleProtocol;
     VOID                    *Reserved;
     VOID                    *RegisterProtocolNotify;
     VOID                    *LocateHandle;
@@ -266,7 +349,7 @@ typedef struct {
     VOID     *VendorTable;
 } EFI_CONFIGURATION_TABLE;
 
-typedef struct {
+struct _EFI_SYSTEM_TABLE {
     EFI_TABLE_HEADER                 Hdr;
     CHAR16                          *FirmwareVendor;
     UINT32                           FirmwareRevision;
@@ -280,6 +363,6 @@ typedef struct {
     EFI_BOOT_SERVICES               *BootServices;
     UINTN                            NumberOfTableEntries;
     EFI_CONFIGURATION_TABLE         *ConfigurationTable;
-} EFI_SYSTEM_TABLE;
+};
 
 #endif /* ELSEA_EFI_TYPES_H */
