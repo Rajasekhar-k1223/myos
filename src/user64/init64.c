@@ -52,6 +52,15 @@ int main(int argc, char* argv[]) {
         printf("[INIT64] Verified marker stat: size=%d bytes, inode=%d\n", st.size, st.inode);
     }
 
+    /* Run Graphics Service Security Audit in Ring 3 */
+    printf("[INIT64] Launching Graphics Service Security Audit (/bin/test_gfx_sec64.elf)...\n");
+    int sec_pid = sys_exec("/bin/test_gfx_sec64.elf");
+    if (sec_pid > 0) {
+        int sec_status = 0;
+        sys_wait(sec_pid, &sec_status);
+        printf("[INIT64] Graphics Service Security Audit finished with exit code %d\n", sec_status);
+    }
+
     /* Spawn native graphical desktop */
     printf("[INIT64] Spawning native graphical desktop (/bin/desktop64.elf)...\n");
     int desktop_pid = sys_exec("/bin/desktop64.elf");
@@ -65,12 +74,33 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    /* PID 1 child reaper loop */
+    /* PID 1 child reaper & supervision loop */
+    int desktop_crashes = 0;
     while (1) {
         int status = 0;
         int dead_pid = sys_wait(-1, &status);
         if (dead_pid > 0) {
             printf("[INIT64] Reaped terminated child process PID %d with exit code %d\n", dead_pid, status);
+            if (dead_pid == desktop_pid) {
+                desktop_crashes++;
+                if (desktop_crashes <= 3) {
+                    printf("[INIT64] Desktop process terminated (code %d). Restarting desktop (attempt %d/3)...\n",
+                           status, desktop_crashes);
+                    sys_sleep(1000);
+                    desktop_pid = sys_exec("/bin/desktop64.elf");
+                    if (desktop_pid > 0) {
+                        printf("[INIT64] Desktop successfully restarted with PID %d\n", desktop_pid);
+                    }
+                } else {
+                    printf("[INIT64] Desktop crash limit reached (%d failures). Spawning emergency diagnostic shell (/bin/sh64.elf)...\n",
+                           desktop_crashes);
+                    int shell_pid = sys_exec("/bin/sh64.elf");
+                    if (shell_pid > 0) {
+                        printf("[INIT64] Diagnostic rescue shell running as PID %d\n", shell_pid);
+                    }
+                    desktop_pid = -1;
+                }
+            }
         }
         sys_sleep(500);
     }

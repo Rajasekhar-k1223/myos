@@ -605,6 +605,16 @@ void syscall64_handler(registers64_t* regs) {
 
         case SYS_GET_EVENT: {
             elsea_input_event_t* u_ev = (elsea_input_event_t*)regs->rdi;
+            if (is_user_call) {
+                if (!u_ev || !vmm64_check_user_access((uint64_t*)read_cr3(), (uint64_t)u_ev, sizeof(elsea_input_event_t), true)) {
+                    regs->rax = (uint64_t)-14; /* -EFAULT */
+                    break;
+                }
+            } else if (!u_ev) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
+
             elsea_input_event_t kev;
             bool got = ps2_64_pop_event(&kev);
             if (!got) {

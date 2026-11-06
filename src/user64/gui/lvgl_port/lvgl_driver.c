@@ -24,6 +24,9 @@ int32_t mouse_get_y(void) {
 static uint32_t s_last_key = 0;
 static bool s_key_pressed = false;
 
+static lv_indev_t* s_mouse_indev = NULL;
+static lv_indev_t* s_kbd_indev = NULL;
+
 static void disp_flush(lv_disp_drv_t* disp_drv, const lv_area_t* area, lv_color_t* color_p) {
     uint32_t w = (area->x2 - area->x1 + 1);
     uint32_t h = (area->y2 - area->y1 + 1);
@@ -66,7 +69,9 @@ void lvgl_driver_pump_events(void) {
             s_mouse_btn = (uint8_t)ev.code;
         } else if (ev.type == EVENT_TYPE_KEY_DOWN) {
             s_key_pressed = true;
-            if (ev.param1 != 0) {
+            if (ev.code == 0x0F) {
+                s_last_key = LV_KEY_NEXT; /* Tab navigation */
+            } else if (ev.param1 != 0) {
                 s_last_key = (uint32_t)ev.param1;
             } else if (ev.code == 0x1C) {
                 s_last_key = LV_KEY_ENTER;
@@ -105,16 +110,24 @@ void lvgl_driver_init(uint32_t width, uint32_t height) {
     lv_indev_drv_init(&s_mouse_indev_drv);
     s_mouse_indev_drv.type = LV_INDEV_TYPE_POINTER;
     s_mouse_indev_drv.read_cb = mouse_read;
-    lv_indev_drv_register(&s_mouse_indev_drv);
+    s_mouse_indev = lv_indev_drv_register(&s_mouse_indev_drv);
 
     /* Keypad input driver */
     lv_indev_drv_init(&s_kbd_indev_drv);
     s_kbd_indev_drv.type = LV_INDEV_TYPE_KEYPAD;
     s_kbd_indev_drv.read_cb = keypad_read;
-    lv_indev_drv_register(&s_kbd_indev_drv);
+    s_kbd_indev = lv_indev_drv_register(&s_kbd_indev_drv);
 
     s_mouse_x = (int32_t)(width / 2);
     s_mouse_y = (int32_t)(height / 2);
+}
+
+lv_indev_t* lvgl_driver_get_kbd_indev(void) {
+    return s_kbd_indev;
+}
+
+lv_indev_t* lvgl_driver_get_mouse_indev(void) {
+    return s_mouse_indev;
 }
 
 void lvgl_driver_poll(void) {

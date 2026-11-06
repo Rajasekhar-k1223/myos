@@ -171,6 +171,16 @@ char* strchr(const char* s, int c) {
     return (c == 0) ? (char*)s : 0;
 }
 
+char* strrchr(const char* s, int c) {
+    const char* last = NULL;
+    while (*s) {
+        if (*s == (char)c) last = s;
+        s++;
+    }
+    if (c == 0) return (char*)s;
+    return (char*)last;
+}
+
 void* memset(void* dest, int val, size_t len) {
     uint8_t* ptr = (uint8_t*)dest;
     while (len--) *ptr++ = (uint8_t)val;
