@@ -30,3 +30,4 @@ A real framebuffer capture was extracted during cold boot and saved to the proje
 - Path: `/home/ubuntu/.gemini/antigravity/brain/d027ff1d-65a5-47cb-a77f-31211c76b5d9/uefi_desktop_hardened.png`
 - Format: PNG, 1280x800 resolution, 32-bit color depth, 63 KB.
 - Visual inspection confirms clean font rendering, crisp window borders, properly layered z-order, and artifact-free background painting.
+

@@ -18,3 +18,4 @@ The System Monitor application validates live system instrumentation, kernel sta
 - Invokes `sys_ps(&proc_info)` non-blockingly to refresh process status table.
 - Dynamically repopulates the process list table without memory leaks or UI jitter.
 - Verified that spawning child processes (such as test suites or sub-tasks) reflects accurately in the active process table.
+

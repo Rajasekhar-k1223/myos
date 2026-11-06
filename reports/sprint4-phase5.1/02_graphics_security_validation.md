@@ -39,3 +39,4 @@ This report documents the rigorous security validation of the kernel graphics pr
    - Any Ring 3 instruction attempting to read or write directly to physical MMIO addresses triggers an immediate unrecoverable `#PF` (Page Fault with `PAGE_USER` bit clear), trapped by `exceptions64.c`.
 2. **Bounds & Multi-Level Paging Enforcement**:
    - The kernel walks the active CR3 page tables for every presented buffer, verifying that every 4 KiB page across the entire surface span is present, accessible to user mode (`PAGE_USER`), and non-overlapping with kernel space.
+

@@ -53,3 +53,4 @@ This report documents the results of three consecutive automated cold reboots of
 Total automated tests: **29 / 29 PASSED** (0 failures).
 - Security suite: 19 / 19 passed.
 - Functional desktop & boot tests: 10 / 10 passed.
+

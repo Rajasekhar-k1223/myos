@@ -27,3 +27,4 @@ The File Manager application was updated to provide full directory traversal, fi
 - Non-existent paths: Handled gracefully without crash or hang (`sys_opendir` returns NULL).
 - Attempting to delete non-empty or protected root directories: Safely denied by kernel VFS layer.
 - Persistence across reboot: All files and directories created via the File Manager remain intact across system restarts.
+

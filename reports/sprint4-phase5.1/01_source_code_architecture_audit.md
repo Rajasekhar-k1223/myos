@@ -35,3 +35,4 @@ This report delivers a thorough source-code architecture audit of the native x86
 2. **Dual-Boot Preservation**:
    - The 32-bit Legacy BIOS tree (`src/kernel.c`, `src/kheap.c`, `src/ata.c`, `src/ext2.c`) remains completely untouched.
    - 64-bit UEFI targets (`BOOTX64.EFI`, `kernel64.bin`, `desktop64.elf`, `uefi_disk.img`) compile under dedicated toolchain rules.
+

@@ -36,3 +36,4 @@ wallpaper=default
    - Cold rebooted QEMU x86-64.
    - Initialized desktop read `/etc/elsea/desktop.conf` with `theme=obsidian`.
    - Desktop booted directly into Obsidian Slate theme without manual intervention.
+

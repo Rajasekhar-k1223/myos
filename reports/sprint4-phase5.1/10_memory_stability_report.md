@@ -25,3 +25,4 @@ This report evaluates physical and virtual memory stability, kernel heap allocat
 
 ## 4. Conclusion
 The graphical subsystem exhibits zero kernel memory leakage during continuous rendering and event handling.
+

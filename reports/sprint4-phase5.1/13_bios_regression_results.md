@@ -37,3 +37,4 @@ Exit code: 0
 ## 4. Regression Outcome
 **18 / 18 TESTS PASSED (0 FAILURES)**.
 The 32-bit Legacy BIOS system continues to boot and operate with zero regressions.
+

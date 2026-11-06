@@ -23,3 +23,4 @@ The operating system is technically sound and certified ready to begin **Sprint 
 2. **Dynamic Resolution Switching**: Evaluate runtime GOP mode query and reconfiguration.
 3. **Unified Dual-Boot Installer**: Package dual-boot installer supporting both Legacy BIOS MBR and UEFI GPT installations from a unified medium.
 4. **Stress & Endurance Testing**: Perform extended hours stress test under simulated heavy userspace workload.
+

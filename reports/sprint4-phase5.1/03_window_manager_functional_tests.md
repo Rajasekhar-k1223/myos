@@ -35,3 +35,4 @@ Five distinct native applications run simultaneously without colliding or exhaus
 
 Total heap footprint across all 5 active windows: $< 1.8$ MiB of the 4.0 MiB userspace TLSF memory pool.
 Zero memory leaks detected across 100 open/close/drag cycles.
+

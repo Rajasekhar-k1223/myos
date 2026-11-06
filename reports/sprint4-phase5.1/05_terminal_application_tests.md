@@ -27,3 +27,4 @@ All commands are evaluated against native VFS syscalls (`SYS_OPEN`, `SYS_READ`, 
 4. Successfully removed test file via `rm /home/user/test_term.txt`.
 5. Checked directory listing again to confirm deletion.
 6. Cleanly closed and reopened Terminal window; VFS state remained consistent and synchronized with the underlying EXT2 filesystem.
+

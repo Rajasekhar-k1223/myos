@@ -31,3 +31,4 @@ Retry count < MAX_RETRIES (3)?  Continue event loop
 
 ## 4. Stability Evaluation
 The bounded supervisor architecture guarantees that an unexpected compositor failure will never render the machine unresponsive or lock the operating system. Administrators retain emergency console access even in total graphical subsystem failure scenarios.
+
