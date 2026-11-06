@@ -13,3 +13,4 @@
 void ring3_enter64(uint64_t rip, uint64_t rsp, uint64_t cr3, uint64_t arg);
 
 #endif /* ELSEA_X86_64_RING3_H */
+

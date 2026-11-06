@@ -56,3 +56,4 @@ The kernel implements `syscall64_validate_user_ptr(const void* ptr, size_t len)`
 - **Test E (Console Write)**: PASSED.
 - **Test F (VFS Syscalls)**: PASSED.
 - **Test J (Syscall Parameter & Security Validation)**: PASSED. Rejected NULL pointers, rejected kernel pointers, rejected unknown syscalls.
+

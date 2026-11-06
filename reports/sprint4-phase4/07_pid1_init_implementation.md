@@ -77,3 +77,4 @@ ELSEA OS now boots and executes a native 64-bit userspace initialization process
 ## 4. Verification
 - Verified on cold boots 1, 2, and 3.
 - Confirmed PID 1 persistence marker creation across independent cold reboots.
+

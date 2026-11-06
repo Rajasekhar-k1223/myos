@@ -33,3 +33,4 @@ The automated script `test_persistent_root.py` booted the 32-bit `disk.img` unde
 
 ## 4. Certification
 The 32-bit Legacy BIOS implementation remains 100% certified with zero regressions.
+

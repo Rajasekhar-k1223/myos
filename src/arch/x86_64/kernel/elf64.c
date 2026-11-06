@@ -175,3 +175,4 @@ int elf64_load_from_vfs(const char* path, uint64_t* pml4, uint64_t* out_entry, u
     vfs64_free_read_all(file_buf);
     return rc;
 }
+

@@ -19,3 +19,4 @@ uint64_t scheduler64_get_ticks(void);
 uint64_t scheduler64_get_uptime_ms(void);
 
 #endif /* ELSEA_X86_64_SCHEDULER64_H */
+

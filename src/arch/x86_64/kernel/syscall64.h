@@ -56,3 +56,4 @@ bool syscall64_validate_user_ptr(const void* ptr, size_t len);
 void syscall64_handler(registers64_t* regs);
 
 #endif /* ELSEA_X86_64_SYSCALL64_H */
+

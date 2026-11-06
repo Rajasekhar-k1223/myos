@@ -43,3 +43,4 @@ A dedicated 64 KiB user stack is allocated starting at virtual address `0x00007F
 ## 3. Test Results & Verification
 - **Test A (ELF64 Validation)**: PASSED. Rejected invalid magic, rejected ELFCLASS32, accepted authentic 64-bit binaries.
 - **Test B (Static ELF64 Loading & Mapping)**: PASSED. Successfully loaded `/sbin/init.elf` and `/bin/sh64.elf`, mapped entry points at `0x400000`, allocated user stack.
+

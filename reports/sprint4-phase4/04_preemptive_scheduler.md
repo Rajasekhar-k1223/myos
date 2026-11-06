@@ -43,3 +43,4 @@ During `scheduler64_switch(registers64_t* regs)`:
 ## 3. Verification Results
 - **Test H (Round-Robin Scheduler)**: PASSED. Quantum time slices, task queue scanning, and state transitions verified.
 - **Test I (Timer Preemption & Quantum Accounting)**: PASSED. PIT Vector 32 timer ticks confirmed at 100 Hz, uptime tracking verified, and preemptive context switching observed between `init.elf` (PID 1) and `sh64.elf` (PID 2).
+

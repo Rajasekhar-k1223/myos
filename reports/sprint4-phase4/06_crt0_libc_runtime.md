@@ -38,3 +38,4 @@ User programs are built freestanding without host glibc:
 - Compiled and linked `init64.elf` and `sh64.elf` without host dependencies.
 - Verified binary structure with `file` and `readelf -l`.
 - Verified runtime execution and clean termination without stack corruption or memory leaks.
+

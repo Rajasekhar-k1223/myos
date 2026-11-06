@@ -81,3 +81,4 @@ void* memset(void* dest, int val, size_t len);
 void* memcpy(void* dest, const void* src, size_t len);
 
 #endif /* ELSEA_USER64_LIBELSEA64_H */
+

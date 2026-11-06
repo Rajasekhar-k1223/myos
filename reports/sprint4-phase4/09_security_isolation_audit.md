@@ -34,3 +34,4 @@ The kernel DOES NOT panic when userspace misbehaves. Instead, the offending proc
 
 ## 4. Certification
 The x86-64 privilege boundary and memory isolation architecture is certified secure against user-space memory tampering and unauthorized kernel access.
+

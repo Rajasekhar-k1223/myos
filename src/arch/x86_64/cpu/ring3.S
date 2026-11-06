@@ -60,3 +60,4 @@ ring3_enter64:
     iretq
 
 .section .note.GNU-stack,"",@progbits
+

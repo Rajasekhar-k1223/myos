@@ -48,3 +48,4 @@ uint64_t pit64_get_ticks(void) {
 uint64_t pit64_get_seconds(void) {
     return g_pit_ticks / (g_pit_hz ? g_pit_hz : 100);
 }
+

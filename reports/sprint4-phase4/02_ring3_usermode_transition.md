@@ -39,3 +39,4 @@ Before dropping into Ring 3, the kernel updates `g_tss64.rsp0` with the top of t
 ## 3. Verification & Safety Certification
 - **Test C (Ring 3 Transition)**: PASSED. Successfully transitioned to user space with `CS = 0x1B`, `SS = 0x23`, `RFLAGS = 0x202`.
 - Cold boot verification confirmed reliable ring transition without CPU triple-faults or segment limit violations.
+

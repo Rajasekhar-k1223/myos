@@ -140,3 +140,4 @@ void scheduler64_sleep(registers64_t* regs, uint32_t ticks) {
     current->sleep_ticks = ticks;
     scheduler64_switch(regs);
 }
+

@@ -60,3 +60,4 @@ typedef struct process64 {
 
 ## 5. Verification Results
 - **Test G (Process Management & PCB)**: PASSED. Verified process creation, state transitions, PID/PPID hierarchy, and kernel idle fallback.
+
