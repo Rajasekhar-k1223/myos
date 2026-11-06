@@ -7,6 +7,12 @@
 #include "../interrupts/idt64.h"
 #include "../memory/pmm64.h"
 #include "../memory/vmm64.h"
+#include "../memory/heap64.h"
+#include "shared/vfs/vfs.h"
+#include "initrd64.h"
+#include "../storage/storage_ata64.h"
+#include "rootfs64.h"
+#include "fs_tests64.h"
 #include "panic64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -169,16 +175,61 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     fbconsole64_printf("[TEST-I] Framebuffer Console: PASSED\n");
 
     /* ───────────────────────────────────────────────────────────────────────
-       FINAL TEST SUMMARY
+       SPRINT 4 PHASE 3: 64-Bit VFS, Initrd, EXT2 & Persistent Root
        ─────────────────────────────────────────────────────────────────────── */
     serial64_print("\n=======================================================\n");
-    serial64_print("   ALL SPRINT 4 PHASE 2 KERNEL FOUNDATION TESTS PASSED! \n");
+    serial64_print("  ELSEA OS – Sprint 4 Phase 3: Filesystem Foundation   \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 4 Phase 3: Filesystem Foundation ---\n");
+
+    /* 1. Initialize 64-bit Kernel Heap */
+    heap64_init();
+    fbconsole64_printf("[INIT] Kernel Heap (heap64): Ready\n");
+
+    /* 2. Initialize 64-bit VFS */
+    vfs64_init();
+    fbconsole64_printf("[INIT] 64-Bit Virtual Filesystem (VFS): Ready\n");
+
+    /* 3. Validate and Mount TAR Initrd as initial root */
+    bool initrd_ok = initrd64_init(boot_info);
+    if (initrd_ok) {
+        fbconsole64_printf("[INIT] TAR Initrd: Mounted at /\n");
+    } else {
+        fbconsole64_printf("[WARN] Initrd mount failed or not provided\n");
+    }
+
+    /* 4. Initialize Block Storage (ATA PIO) */
+    int ata_res = storage_ata64_init();
+    if (ata_res == 0) {
+        fbconsole64_printf("[INIT] Block Storage (/dev/sda): Online\n");
+    } else {
+        fbconsole64_printf("[WARN] Block storage not detected on Primary IDE\n");
+    }
+
+    /* 5. Perform Persistent Root Transition to EXT2 */
+    int root_res = rootfs64_init_persistent();
+    if (root_res == 1) {
+        fbconsole64_printf("[ROOTFS] Persistent Root Active: EXT2 (/dev/sda1 -> /)\n");
+        fbconsole64_printf("[ROOTFS] Recovery Initrd: Preserved at /initrd\n");
+    } else {
+        fbconsole64_printf("[ROOTFS] Remaining on Initrd Recovery Environment\n");
+    }
+
+    /* 6. Run Filesystem Self-Test Suite (Tests A through F) */
+    fs_tests64_run_all();
+    fbconsole64_printf("[TESTS] Filesystem Verification Suite: COMPLETED\n");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       FINAL PHASE 3 SUMMARY
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("   ALL SPRINT 4 PHASE 3 FILESYSTEM TESTS COMPLETED!    \n");
     serial64_print("=======================================================\n");
 
     fbconsole64_set_color(0x0022C55E, 0x000F172A); /* Bright green text */
-    fbconsole64_printf("\n>>> ALL SPRINT 4 PHASE 2 TESTS PASSED! <<<\n");
+    fbconsole64_printf("\n>>> SPRINT 4 PHASE 3 CERTIFICATION COMPLETE <<<\n");
     fbconsole64_set_color(0x00FFFFFF, 0x000F172A);
-    fbconsole64_printf("Kernel running in native 64-bit Long Mode. System halted safely.\n");
+    fbconsole64_printf("Persistent root active. Ready for userspace. System halted.\n");
 
     /* System enters clean halt state */
     while (1) {

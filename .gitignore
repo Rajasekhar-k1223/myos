@@ -12,3 +12,5 @@ isodir/
 *.ppm
 *.sock
 /tmp/
+initrd64.tar
+build_initrd64/

@@ -18,6 +18,14 @@ _start64:
     /* Preserve RDI (boot_info pointer) across registers */
     mov %rdi, %r12
 
+    /* Clear BSS section */
+    lea _bss_start(%rip), %rdi
+    lea _bss_end(%rip), %rcx
+    sub %rdi, %rcx
+    shr $3, %rcx
+    xor %rax, %rax
+    rep stosq
+
     /* Verify 64-bit Long Mode:
        Query IA32_EFER MSR (0xC0000080) and check LMA (bit 10) */
     mov $0xC0000080, %ecx

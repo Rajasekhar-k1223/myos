@@ -30,9 +30,12 @@ SECTIONS
 
   .bss : ALIGN(4096)
   {
+    _bss_start = .;
     *(COMMON)
     *(.bss)
     *(.bss.*)
+    . = ALIGN(8);
+    _bss_end = .;
   }
 
   . = ALIGN(4096);

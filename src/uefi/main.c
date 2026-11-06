@@ -124,12 +124,14 @@ typedef void (*kernel64_entry_t)(elsea_uefi_boot_info_t* boot_info);
 /* ─── UEFI Application Entry Point ───────────────────────────────────────── */
 extern const uint8_t g_embedded_kernel64_start[];
 extern const uint8_t g_embedded_kernel64_end[];
+extern const uint8_t g_embedded_initrd64_start[];
+extern const uint8_t g_embedded_initrd64_end[];
 
 EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
     serial_init();
     serial_print("\n\n=======================================================\n");
     serial_print("  ELSEA OS – UEFI Bootloader (BOOTX64.EFI)             \n");
-    serial_print("  Sprint 4 Phase 2: Native x86-64 Kernel Loader        \n");
+    serial_print("  Sprint 4 Phase 3: Filesystem & Initrd Loader         \n");
     serial_print("=======================================================\n");
 
     print_u16(SystemTable, u"\r\n=======================================================\r\n");
@@ -279,6 +281,80 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
     g_boot_info.kernel_size_bytes  = kernel_file_size;
     g_boot_info.kernel_entry_point = kernel_load_addr;
     g_boot_info.flags             |= ELSEA_BOOT_FLAG_KERNEL_LOADED;
+
+    /* 3b. Load Initrd Image (initrd.tar) */
+    serial_print("[UEFI-LOADER] Deploying initial RAM disk (initrd.tar)...\n");
+    print_u16(SystemTable, u"[UEFI] Deploying initial RAM disk (initrd.tar)...\r\n");
+
+    EFI_PHYSICAL_ADDRESS initrd_load_addr = 0x04000000; /* 64 MiB boundary */
+    UINTN initrd_pages = 512; /* 2 MiB headroom */
+    EFI_STATUS initrd_alloc_status = SystemTable->BootServices->AllocatePages(AllocateAddress, EfiLoaderData, initrd_pages, &initrd_load_addr);
+    if (initrd_alloc_status != EFI_SUCCESS) {
+        initrd_alloc_status = SystemTable->BootServices->AllocatePages(AllocateAnyPages, EfiLoaderData, initrd_pages, &initrd_load_addr);
+    }
+
+    UINT64 initrd_size = 0;
+    bool initrd_loaded = false;
+
+    uint64_t embedded_initrd_sz = (uint64_t)(g_embedded_initrd64_end - g_embedded_initrd64_start);
+    if (embedded_initrd_sz > 0 && embedded_initrd_sz <= initrd_pages * 4096) {
+        uint8_t *dst = (uint8_t*)initrd_load_addr;
+        for (uint64_t i = 0; i < embedded_initrd_sz; i++) {
+            dst[i] = g_embedded_initrd64_start[i];
+        }
+        initrd_size = embedded_initrd_sz;
+        initrd_loaded = true;
+        serial_print("[UEFI-LOADER] Deployed embedded initrd64.tar (");
+        serial_print_dec(initrd_size);
+        serial_print(" bytes) to physical address 0x");
+        serial_print_hex(initrd_load_addr);
+        serial_print("\n");
+    }
+
+    if (fs) {
+        EFI_FILE_PROTOCOL *root_dir = NULL;
+        status = fs->OpenVolume(fs, &root_dir);
+        if (status == EFI_SUCCESS && root_dir) {
+            EFI_FILE_PROTOCOL *initrd_file = NULL;
+            status = root_dir->Open(root_dir, &initrd_file, u"EFI\\ELSEA\\INITRD.TAR", EFI_FILE_MODE_READ, 0);
+            if (status != EFI_SUCCESS) {
+                status = root_dir->Open(root_dir, &initrd_file, u"EFI\\BOOT\\INITRD.TAR", EFI_FILE_MODE_READ, 0);
+            }
+            if (status != EFI_SUCCESS) {
+                status = root_dir->Open(root_dir, &initrd_file, u"INITRD.TAR", EFI_FILE_MODE_READ, 0);
+            }
+            if (status == EFI_SUCCESS && initrd_file) {
+                UINTN read_size = initrd_pages * 4096;
+                status = initrd_file->Read(initrd_file, &read_size, (VOID*)initrd_load_addr);
+                if (status == EFI_SUCCESS && read_size > 0) {
+                    initrd_size = read_size;
+                    initrd_loaded = true;
+                    serial_print("[UEFI-LOADER] Updated initrd from ESP: ");
+                    serial_print_dec(initrd_size);
+                    serial_print(" bytes\n");
+                }
+                initrd_file->Close(initrd_file);
+            }
+            root_dir->Close(root_dir);
+        }
+    }
+
+    if (initrd_loaded) {
+        uint32_t chk = 0;
+        uint8_t *p = (uint8_t*)initrd_load_addr;
+        for (uint64_t i = 0; i < initrd_size; i++) {
+            chk = ((chk << 5) + chk) + p[i];
+        }
+
+        g_boot_info.initrd_phys_base  = initrd_load_addr;
+        g_boot_info.initrd_size_bytes = initrd_size;
+        g_boot_info.initrd_format     = ELSEA_INITRD_FORMAT_TAR;
+        g_boot_info.initrd_checksum   = chk;
+        g_boot_info.flags            |= ELSEA_BOOT_FLAG_INITRD_LOADED;
+        serial_print("[UEFI-LOADER] Initrd registered in boot_info (Checksum: 0x");
+        serial_print_hex(chk);
+        serial_print(")\n");
+    }
 
     /* 4. Query UEFI Memory Map */
     serial_print("[UEFI-LOADER] Querying memory map...\n");

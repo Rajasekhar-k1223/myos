@@ -5,7 +5,7 @@
 #include <stddef.h>
 
 #define ELSEA_BOOT_INFO_MAGIC      0x454C5345 /* "ELSE" */
-#define ELSEA_BOOT_INFO_VERSION    2          /* Sprint 4 Phase 2: Stabilized ABI v2 */
+#define ELSEA_BOOT_INFO_VERSION    3          /* Sprint 4 Phase 3: Filesystem & Initrd ABI v3 */
 
 /* Boot capability & verification flags */
 #define ELSEA_BOOT_FLAG_GOP_ACTIVE     (1 << 0)
@@ -14,6 +14,11 @@
 #define ELSEA_BOOT_FLAG_KERNEL_LOADED  (1 << 3)
 #define ELSEA_BOOT_FLAG_ACPI_FOUND     (1 << 4)
 #define ELSEA_BOOT_FLAG_LONG_MODE      (1 << 5)
+#define ELSEA_BOOT_FLAG_INITRD_LOADED  (1 << 6)
+#define ELSEA_BOOT_FLAG_STORAGE_PROBED (1 << 7)
+
+#define ELSEA_INITRD_FORMAT_NONE 0
+#define ELSEA_INITRD_FORMAT_TAR  1
 
 /* Pixel formats matching EFI_GRAPHICS_PIXEL_FORMAT */
 #define ELSEA_FB_FORMAT_RGB8  0 /* Red, Green, Blue, Reserved */
@@ -56,9 +61,16 @@ typedef struct {
     uint64_t kernel_size_bytes;     /* Loaded kernel image byte size */
     uint64_t kernel_entry_point;    /* Entry point (_start64) */
 
-    /* Initrd payload layout (optional) */
+    /* Initrd payload layout */
     uint64_t initrd_phys_base;      /* Physical address of initrd archive */
     uint64_t initrd_size_bytes;     /* Size of initrd in bytes */
+    uint32_t initrd_format;         /* ELSEA_INITRD_FORMAT_* */
+    uint32_t initrd_checksum;       /* Checksum / CRC32 of initrd data */
+
+    /* Persistent Storage Boot Information */
+    uint64_t storage_boot_lba;      /* LBA of persistent root partition if probed */
+    uint32_t storage_drive_index;   /* Drive index (e.g. 0 for primary ATA) */
+    uint32_t reserved_phase3;       /* Padding */
 
     /* Firmware configuration tables */
     uint64_t acpi_rsdp;             /* ACPI RSDP physical address if found */
