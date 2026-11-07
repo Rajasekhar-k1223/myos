@@ -49,3 +49,4 @@ The graphics syscall dispatcher (`SYS_GFX_PRESENT` / `SYS_GFX_INFO` / `SYS_GET_E
 - When a Ring 3 child application triggers an unhandled `#GP` or `#PF`, the kernel logs the faulting RIP and terminates only the offending PID.
 - PID 1 (`/bin/init64.elf`) detects child termination via `sys_wait()`, cleans up process structures, and restarts the desktop process (up to 3 retries) or drops to `/bin/sh64.elf`.
 - No userspace exception was able to trigger a kernel panic or hang the system.
+

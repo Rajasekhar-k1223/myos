@@ -38,3 +38,4 @@ This test plan defines the exact verification procedure required before certifyi
 1. Power cycle physical test machine.
 2. Verify on-disk boot count increment.
 3. Perform offline `e2fsck -fn` on another system to verify filesystem integrity.
+

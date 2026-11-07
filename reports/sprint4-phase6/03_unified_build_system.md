@@ -33,3 +33,4 @@ The build orchestration provides standard top-level phony targets:
 ## 4. Safety Guarantees & Host Protection
 - Zero Host Disk Modification: All image generation operates strictly on local loopback image files (`uefi_disk.img`, `disk.img`, `elsea.iso`) using `dd`, `mke2fs`, `debugfs`, and `mcopy`. No host partitions or devices (`/dev/sd*`, `/dev/nvme*`) are ever touched.
 - Cross-Contamination Prevention: Separate build rules and distinct object file paths (`src/arch/x86_64/` vs `src/`) guarantee that 32-bit and 64-bit object files cannot be cross-linked.
+

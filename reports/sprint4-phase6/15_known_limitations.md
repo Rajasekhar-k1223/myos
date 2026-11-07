@@ -24,3 +24,4 @@ In accordance with engineering integrity principles, this document clearly enume
    - The userspace C library (`libelsea64`) provides a custom minimal freestanding subset (`sys_*` system calls, string utilities, memory functions). Full POSIX compliance (glibc, musl) is not supported.
 8. **Physical Hardware Certification**:
    - **This release candidate is QEMU-CERTIFIED. PHYSICAL HARDWARE VALIDATION PENDING.**
+

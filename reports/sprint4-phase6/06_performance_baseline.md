@@ -53,3 +53,4 @@ In accordance with Sprint 4 Phase 6 requirements, this report establishes the em
    Blitting can skip per-row overhead when presenting full-width surfaces, copying contiguous blocks directly.
 3. **VFS Path Resolution & Directory Traversal**:
    Cache root inode and frequent directory lookups to reduce repeated EXT2 directory block reads.
+

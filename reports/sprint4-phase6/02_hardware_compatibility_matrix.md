@@ -35,3 +35,4 @@ Prior to any physical bare-metal hardware validation:
    - Standard 1080p or 16:10 display supporting 1280x800 GOP resolution.
 3. **Formal Readiness Classification**:
    **ELSEA OS Release Candidate is QEMU-CERTIFIED. PHYSICAL HARDWARE VALIDATION PENDING.**
+

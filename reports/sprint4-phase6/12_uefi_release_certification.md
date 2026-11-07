@@ -21,3 +21,4 @@ The native x86-64 UEFI implementation of ELSEA OS is hereby certified as a **QEM
 ## 3. Mandatory Certification Boundary
 **QEMU-CERTIFIED RELEASE CANDIDATE – PHYSICAL HARDWARE VALIDATION PENDING.**
 Physical bare-metal validation requires testing on real UEFI motherboards with removable USB flash media in accordance with `14_physical_hardware_test_plan.md`.
+

@@ -56,3 +56,4 @@ Exit code: 0 (Clean, 0 errors)
 ## 4. Regression Conclusion
 **18 / 18 TESTS PASSED (0 FAILURES)**.
 The 32-bit Legacy BIOS implementation remains 100% operational, self-contained, and certified.
+

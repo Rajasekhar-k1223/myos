@@ -19,3 +19,4 @@ The 32-bit Legacy BIOS implementation of ELSEA OS is hereby certified as a **QEM
 ## 3. Mandatory Certification Boundary
 **QEMU-CERTIFIED RELEASE CANDIDATE – PHYSICAL HARDWARE VALIDATION PENDING.**
 Physical BIOS validation was established in Sprint 3 Phase 3 and will be re-evaluated alongside UEFI in future authorized bare-metal tests.
+

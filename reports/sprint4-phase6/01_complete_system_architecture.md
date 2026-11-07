@@ -115,3 +115,4 @@ Both architectures share design patterns, filesystem formats (EXT2), and configu
 - **No Duplicate Subsystems**: 32-bit and 64-bit trees cleanly separate architecture-specific low-level code (assembly, paging, context switches) while sharing file formats and protocol structures in `src/shared/`.
 - **Zero Cross-Linking**: 32-bit binaries (`-m32`) and 64-bit binaries (`-m64`) are built in independent stages with dedicated linker scripts (`src/linker.ld` vs `src/user64/user64.ld` and `src/uefi/uefi.ld`).
 - **Integration Readiness**: The architecture is fully unified and ready for release packaging and dual-boot performance profiling.
+

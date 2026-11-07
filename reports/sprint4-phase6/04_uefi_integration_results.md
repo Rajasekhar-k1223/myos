@@ -64,3 +64,4 @@ Interactive Subsystems (PS/2 Keyboard & Mouse, Title Bar Dragging)
 - Real desktop capture during Phase 6 automated test:
   `/home/ubuntu/.gemini/antigravity/brain/d027ff1d-65a5-47cb-a77f-31211c76b5d9/uefi_desktop_phase6.png`
   (1280x800x32 bpp, 63 KB, PNG format).
+

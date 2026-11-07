@@ -52,3 +52,4 @@ Exit code: 0 (Clean, 0 errors)
 
 ## 4. Conclusion
 Both filesystem drivers maintain structural consistency, properly update free block and inode bitmaps, and prevent disk corruption across repeated power-cycle boots.
+

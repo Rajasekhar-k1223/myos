@@ -41,3 +41,4 @@ qemu-system-i386 -m 2048M \
     -drive file=disk.img,format=raw,index=0,media=disk \
     -serial stdio -vga std
 ```
+

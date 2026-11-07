@@ -28,3 +28,4 @@ The evaluation has proven that:
 
 ## 3. Formal Release Classification
 **ELSEA OS 2.0.0-rc1: QEMU-CERTIFIED RELEASE CANDIDATE – PHYSICAL HARDWARE VALIDATION PENDING.**
+
