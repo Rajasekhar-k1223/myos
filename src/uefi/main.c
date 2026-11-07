@@ -121,6 +121,46 @@ static elsea_uefi_boot_info_t g_boot_info;
 /* Kernel Entry Function Prototype */
 typedef void (*kernel64_entry_t)(elsea_uefi_boot_info_t* boot_info);
 
+static bool guid_equal(const EFI_GUID *a, const EFI_GUID *b) {
+    if (!a || !b) return false;
+    if (a->Data1 != b->Data1 || a->Data2 != b->Data2 || a->Data3 != b->Data3)
+        return false;
+    for (int i = 0; i < 8; i++) {
+        if (a->Data4[i] != b->Data4[i]) return false;
+    }
+    return true;
+}
+
+static bool validate_rsdp(const void *ptr, bool *out_is_v2) {
+    const uint8_t *p = (const uint8_t*)ptr;
+    if (!p) return false;
+
+    /* Check 8-byte signature: "RSD PTR " */
+    const char sig[8] = {'R','S','D',' ','P','T','R',' '};
+    for (int i = 0; i < 8; i++) {
+        if (p[i] != (uint8_t)sig[i]) return false;
+    }
+
+    /* Check 20-byte standard checksum (v1 fields) */
+    uint8_t sum1 = 0;
+    for (int i = 0; i < 20; i++) sum1 += p[i];
+    if (sum1 != 0) return false;
+
+    uint8_t rev = p[15];
+    if (rev >= 2) {
+        /* Check 36-byte extended checksum (v2 fields) */
+        uint32_t len = *(const uint32_t*)(p + 20);
+        if (len < 36) return false;
+        uint8_t sum2 = 0;
+        for (uint32_t i = 0; i < len; i++) sum2 += p[i];
+        if (sum2 != 0) return false;
+        if (out_is_v2) *out_is_v2 = true;
+    } else {
+        if (out_is_v2) *out_is_v2 = false;
+    }
+    return true;
+}
+
 /* ─── UEFI Application Entry Point ───────────────────────────────────────── */
 extern const uint8_t g_embedded_kernel64_start[];
 extern const uint8_t g_embedded_kernel64_end[];
@@ -152,6 +192,60 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable
         print_u16(SystemTable, u"[UEFI] Firmware: ");
         print_u16(SystemTable, SystemTable->FirmwareVendor);
         print_u16(SystemTable, u"\r\n");
+    }
+
+    /* Cancel UEFI Watchdog Timer */
+    if (SystemTable->BootServices && SystemTable->BootServices->SetWatchdogTimer) {
+        EFI_STATUS wd_status = SystemTable->BootServices->SetWatchdogTimer(0, 0x0000, 0, NULL);
+        if (wd_status == EFI_SUCCESS) {
+            serial_print("[UEFI-LOADER] Watchdog timer successfully cancelled (Status: EFI_SUCCESS)\n");
+            print_u16(SystemTable, u"[UEFI] Watchdog timer cancelled\r\n");
+        } else {
+            serial_print("[UEFI-LOADER] WARNING: Failed to cancel watchdog timer! Status: ");
+            serial_print_hex((uint64_t)wd_status);
+            serial_print("\n");
+        }
+    }
+
+    /* Discover and Validate ACPI RSDP from EFI Configuration Tables */
+    EFI_GUID acpi20_guid = EFI_ACPI_20_TABLE_GUID;
+    EFI_GUID acpi10_guid = EFI_ACPI_10_TABLE_GUID;
+    VOID* rsdp_addr = NULL;
+    bool is_acpi_v2 = false;
+
+    if (SystemTable->ConfigurationTable && SystemTable->NumberOfTableEntries > 0) {
+        /* Primary: Search for ACPI 2.0+ */
+        for (UINTN i = 0; i < SystemTable->NumberOfTableEntries; i++) {
+            if (guid_equal(&SystemTable->ConfigurationTable[i].VendorGuid, &acpi20_guid)) {
+                if (validate_rsdp(SystemTable->ConfigurationTable[i].VendorTable, &is_acpi_v2)) {
+                    rsdp_addr = SystemTable->ConfigurationTable[i].VendorTable;
+                    break;
+                }
+            }
+        }
+
+        /* Fallback: Search for ACPI 1.0 */
+        if (!rsdp_addr) {
+            for (UINTN i = 0; i < SystemTable->NumberOfTableEntries; i++) {
+                if (guid_equal(&SystemTable->ConfigurationTable[i].VendorGuid, &acpi10_guid)) {
+                    if (validate_rsdp(SystemTable->ConfigurationTable[i].VendorTable, &is_acpi_v2)) {
+                        rsdp_addr = SystemTable->ConfigurationTable[i].VendorTable;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    if (rsdp_addr) {
+        g_boot_info.acpi_rsdp = (uint64_t)rsdp_addr;
+        g_boot_info.flags |= ELSEA_BOOT_FLAG_ACPI_FOUND;
+        serial_print("[UEFI-LOADER] ACPI RSDP discovered at physical address: ");
+        serial_print_hex((uint64_t)rsdp_addr);
+        serial_print(is_acpi_v2 ? " (ACPI 2.0+ XSDT Validated)\n" : " (ACPI 1.0 RSDT Validated)\n");
+        print_u16(SystemTable, u"[UEFI] ACPI RSDP located and validated\r\n");
+    } else {
+        serial_print("[UEFI-LOADER] WARNING: No valid ACPI RSDP found in EFI Configuration Tables\n");
     }
 
     /* 2. Locate Graphics Output Protocol (GOP) */

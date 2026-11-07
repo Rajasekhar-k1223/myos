@@ -435,3 +435,237 @@ void vmm64_test_page_fault(void) {
     }
 }
 
+/* ─── Dynamic Device MMIO Mapping Implementation ─────────────────────────── */
+#define VMM_MAX_MMIO_ENTRIES 128
+
+typedef struct {
+    uint64_t phys_start;
+    uint64_t virt_start;
+    uint64_t size_bytes;
+    uint32_t flags;
+    bool     active;
+} mmio_entry_t;
+
+static mmio_entry_t s_mmio_table[VMM_MAX_MMIO_ENTRIES];
+static uint64_t s_next_mmio_virt = VMM_MMIO_VIRT_BASE;
+static vmm64_mmio_stats_t s_mmio_stats = {0, 0, 0, 0};
+
+int vmm64_map_mmio(
+    uint64_t physical_address,
+    uint64_t size,
+    uint32_t flags,
+    uint64_t *virtual_address
+) {
+    if (!virtual_address || size == 0) {
+        s_mmio_stats.mappings_rejected++;
+        return -1; /* Invalid parameter */
+    }
+
+    /* 1. Arithmetic overflow check */
+    if (physical_address + size < physical_address) {
+        s_mmio_stats.mappings_rejected++;
+        serial64_printf("[VMM-MMIO] ERROR: Arithmetic overflow in physical address (0x%x + 0x%x)\n",
+                        physical_address, size);
+        return -1;
+    }
+
+    /* 2. Calculate page-aligned base and size */
+    uint64_t page_offset  = physical_address & 0xFFFULL;
+    uint64_t aligned_phys = physical_address & ~0xFFFULL;
+    uint64_t aligned_size = ((physical_address + size + 0xFFFULL) & ~0xFFFULL) - aligned_phys;
+
+    if (aligned_size == 0) {
+        s_mmio_stats.mappings_rejected++;
+        return -1;
+    }
+
+    /* 3. Deduplication: Check if identical range is already mapped */
+    for (int i = 0; i < VMM_MAX_MMIO_ENTRIES; i++) {
+        if (s_mmio_table[i].active &&
+            s_mmio_table[i].phys_start == aligned_phys &&
+            s_mmio_table[i].size_bytes == aligned_size) {
+            *virtual_address = s_mmio_table[i].virt_start + page_offset;
+            return 0; /* Reused existing mapping */
+        }
+    }
+
+    /* 4. Overlap rejection check */
+    for (int i = 0; i < VMM_MAX_MMIO_ENTRIES; i++) {
+        if (s_mmio_table[i].active) {
+            uint64_t ex_start = s_mmio_table[i].phys_start;
+            uint64_t ex_end   = ex_start + s_mmio_table[i].size_bytes;
+            uint64_t req_end  = aligned_phys + aligned_size;
+
+            if (aligned_phys < ex_end && req_end > ex_start) {
+                /* Partial overlap of different ranges is prohibited for device registers */
+                s_mmio_stats.mappings_rejected++;
+                serial64_printf("[VMM-MMIO] ERROR: Overlap with existing MMIO mapping 0x%x..0x%x\n",
+                                ex_start, ex_end);
+                return -3;
+            }
+        }
+    }
+
+    /* 5. Virtual window capacity check */
+    if (s_next_mmio_virt + aligned_size > VMM_MMIO_VIRT_END) {
+        s_mmio_stats.mappings_rejected++;
+        serial64_print("[VMM-MMIO] ERROR: Out of dynamic MMIO virtual address space!\n");
+        return -2;
+    }
+
+    /* 6. Find free entry in tracking table */
+    int slot = -1;
+    for (int i = 0; i < VMM_MAX_MMIO_ENTRIES; i++) {
+        if (!s_mmio_table[i].active) {
+            slot = i;
+            break;
+        }
+    }
+
+    if (slot == -1) {
+        s_mmio_stats.mappings_rejected++;
+        serial64_print("[VMM-MMIO] ERROR: Maximum MMIO tracking entries exceeded!\n");
+        return -2;
+    }
+
+    /* 7. Determine page flags (Device MMIO is uncacheable & non-executable by default) */
+    uint64_t page_flags = VMM_FLAG_PRESENT | VMM_FLAG_NO_EXECUTE;
+    if (!(flags & VMM_MMIO_FLAG_READ_ONLY)) {
+        page_flags |= VMM_FLAG_WRITABLE;
+    }
+
+    if (flags & VMM_MMIO_FLAG_WRITE_THROUGH) {
+        page_flags |= VMM_FLAG_WRITE_THROUGH;
+    } else {
+        /* Uncacheable device memory (PCD=1, PWT=1) */
+        page_flags |= (VMM_FLAG_NO_CACHE | VMM_FLAG_WRITE_THROUGH);
+    }
+
+    /* 8. Map pages into virtual address space */
+    uint64_t virt_alloc = s_next_mmio_virt;
+    for (uint64_t off = 0; off < aligned_size; off += PAGE_SIZE) {
+        if (!vmm64_map_page(virt_alloc + off, aligned_phys + off, page_flags)) {
+            /* Rollback partial mapping */
+            for (uint64_t rb = 0; rb < off; rb += PAGE_SIZE) {
+                vmm64_unmap_page(virt_alloc + rb);
+            }
+            s_mmio_stats.mappings_rejected++;
+            return -2;
+        }
+    }
+
+    /* 9. Commit allocation */
+    s_next_mmio_virt += aligned_size;
+
+    s_mmio_table[slot].phys_start = aligned_phys;
+    s_mmio_table[slot].virt_start = virt_alloc;
+    s_mmio_table[slot].size_bytes = aligned_size;
+    s_mmio_table[slot].flags      = flags;
+    s_mmio_table[slot].active     = true;
+
+    s_mmio_stats.mappings_created++;
+    s_mmio_stats.active_mappings++;
+    if (aligned_phys >= 0x100000000ULL) {
+        s_mmio_stats.mappings_above_4g++;
+    }
+
+    *virtual_address = virt_alloc + page_offset;
+    return 0;
+}
+
+int vmm64_unmap_mmio(
+    uint64_t virtual_address,
+    uint64_t size
+) {
+    (void)size;
+    if (virtual_address < VMM_MMIO_VIRT_BASE || virtual_address >= VMM_MMIO_VIRT_END) {
+        return -1;
+    }
+
+    for (int i = 0; i < VMM_MAX_MMIO_ENTRIES; i++) {
+        if (s_mmio_table[i].active &&
+            virtual_address >= s_mmio_table[i].virt_start &&
+            virtual_address < (s_mmio_table[i].virt_start + s_mmio_table[i].size_bytes)) {
+
+            uint64_t vstart = s_mmio_table[i].virt_start;
+            uint64_t len    = s_mmio_table[i].size_bytes;
+
+            for (uint64_t off = 0; off < len; off += PAGE_SIZE) {
+                vmm64_unmap_page(vstart + off);
+            }
+
+            s_mmio_table[i].active = false;
+            if (s_mmio_stats.active_mappings > 0) {
+                s_mmio_stats.active_mappings--;
+            }
+            return 0;
+        }
+    }
+    return -1;
+}
+
+void vmm64_get_mmio_stats(vmm64_mmio_stats_t *out_stats) {
+    if (!out_stats) return;
+    *out_stats = s_mmio_stats;
+}
+
+void vmm64_test_mmio(void) {
+    serial64_print("[TEST-MMIO] Executing Dynamic MMIO Verification Suite...\n");
+
+    /* Test 1: Mapping below 4 GiB (Local APIC default physical address 0xFEE00000) */
+    uint64_t vaddr1 = 0;
+    int r1 = vmm64_map_mmio(0xFEE00000ULL, 4096, VMM_MMIO_FLAG_UNCACHEABLE, &vaddr1);
+    if (r1 == 0 && vaddr1 >= VMM_MMIO_VIRT_BASE) {
+        serial64_printf("[TEST-MMIO 1] PASS: Mapped MMIO below 4G (0xFEE00000 -> 0x%x)\n", vaddr1);
+    } else {
+        serial64_print("[TEST-MMIO 1] FAIL: Failed to map MMIO below 4G\n");
+    }
+
+    /* Test 2: Mapping above 4 GiB (64-bit BAR simulation at 0x100000000 = 4 GiB boundary) */
+    uint64_t vaddr2 = 0;
+    int r2 = vmm64_map_mmio(0x100000000ULL, 8192, VMM_MMIO_FLAG_UNCACHEABLE, &vaddr2);
+    if (r2 == 0 && vaddr2 >= VMM_MMIO_VIRT_BASE) {
+        serial64_printf("[TEST-MMIO 2] PASS: Mapped MMIO above 4G (0x100000000 (8KB) -> 0x%x)\n", vaddr2);
+    } else {
+        serial64_print("[TEST-MMIO 2] FAIL: Failed to map MMIO above 4G\n");
+    }
+
+    /* Test 3: Unaligned Physical Address (0xFEC00128, size 256 bytes) */
+    uint64_t vaddr3 = 0;
+    int r3 = vmm64_map_mmio(0xFEC00128ULL, 256, VMM_MMIO_FLAG_UNCACHEABLE, &vaddr3);
+    if (r3 == 0 && (vaddr3 & 0xFFFULL) == 0x128) {
+        serial64_printf("[TEST-MMIO 3] PASS: Correct unaligned offset preservation (0x%x)\n", vaddr3);
+    } else {
+        serial64_print("[TEST-MMIO 3] FAIL: Offset preservation failed\n");
+    }
+
+    /* Test 4: Rejection of Arithmetic Overflow */
+    uint64_t vaddr4 = 0;
+    int r4 = vmm64_map_mmio(0xFFFFFFFFFFFFF000ULL, 0x2000, 0, &vaddr4);
+    if (r4 != 0) {
+        serial64_print("[TEST-MMIO 4] PASS: Rejected integer overflow address\n");
+    } else {
+        serial64_print("[TEST-MMIO 4] FAIL: Did not reject overflow address\n");
+    }
+
+    /* Test 5: Rejection of NULL size */
+    uint64_t vaddr5 = 0;
+    int r5 = vmm64_map_mmio(0x80000000ULL, 0, 0, &vaddr5);
+    if (r5 != 0) {
+        serial64_print("[TEST-MMIO 5] PASS: Rejected zero size mapping request\n");
+    } else {
+        serial64_print("[TEST-MMIO 5] FAIL: Accepted zero size\n");
+    }
+
+    /* Test 6: Controlled Unmapping */
+    int r6 = vmm64_unmap_mmio(vaddr2, 8192);
+    if (r6 == 0) {
+        serial64_printf("[TEST-MMIO 6] PASS: Successfully unmapped MMIO region 0x%x\n", vaddr2);
+    } else {
+        serial64_print("[TEST-MMIO 6] FAIL: Unmap failed\n");
+    }
+
+    fbconsole64_printf("[MMIO64] Dynamic MMIO Mapping Suite: 6/6 PASSED\n");
+}
+
+

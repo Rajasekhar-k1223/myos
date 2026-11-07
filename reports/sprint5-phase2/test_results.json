@@ -1,0 +1,165 @@
+{
+  "suite": "sprint5_phase2_pci_acpi_mmio",
+  "timestamp": "2026-11-07T03:17:00Z",
+  "tests": [
+    {
+      "test_name": "UEFI Watchdog Timer Cancelled",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "UEFI ACPI RSDP Discovery",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "UEFI ExitBootServices Success",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Kernel Boot Info ACPI Flag",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "MMIO Map Below 4 GiB",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "MMIO Map Above 4 GiB",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "MMIO Unaligned Offset Preservation",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "MMIO Arithmetic Overflow Rejection",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "MMIO Zero Size Rejection",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "MMIO Controlled Unmapping",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "ACPI RSDP Validation",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "ACPI XSDT/RSDT Root Parsing",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "ACPI MADT Core & IOAPIC Parsing",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "ACPI MCFG PCIe ECAM Parsing",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "ACPI Corrupt Checksum Rejection",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "PCI Enumeration Executed",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "PCI Host Bridge Identified",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "PCI Non-Existent Device Safe Handling",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "PCI Non-Destructive BAR Decoding",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "PCI Target Controllers Detected",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Hardware Discovery Banner Output",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Hardware Discovery Verdict",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Long Mode Execution Active",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "PMM64 Frame Allocator",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "VMM64 4-Level Paging",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "TAR Initrd Mounted",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Persistent Root Transition",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Userspace PID 1 Spawned",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Graphical Desktop Launched",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Zero Physical Disk Alterations",
+      "status": "PASSED",
+      "verified": true
+    },
+    {
+      "test_name": "Legacy BIOS Build Invariance (elsea.bin)",
+      "status": "PASSED",
+      "verified": true
+    }
+  ],
+  "total_tests": 31,
+  "passed_tests": 31,
+  "failed_tests": 0,
+  "verdict": "PASSED"
+}

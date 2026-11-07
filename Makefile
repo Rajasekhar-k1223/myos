@@ -210,6 +210,8 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/drivers/pit64.c \
                   src/arch/x86_64/drivers/ps2_64.c \
                   src/arch/x86_64/drivers/gfx64.c \
+                  src/arch/x86_64/drivers/acpi64.c \
+                  src/arch/x86_64/drivers/pci64.c \
                   src/arch/x86_64/cpu/gdt64.c \
                   src/arch/x86_64/cpu/cpu64.c \
                   src/arch/x86_64/cpu/cpuid64.c \

@@ -23,6 +23,8 @@
 #include "../drivers/pit64.h"
 #include "../drivers/gfx64.h"
 #include "../drivers/ps2_64.h"
+#include "../drivers/acpi64.h"
+#include "../drivers/pci64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 1. Low-level Serial Initialization */
@@ -183,6 +185,70 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
 
     serial64_print("[TEST-I] PASSED: Framebuffer console graphics and text rendered\n");
     fbconsole64_printf("[TEST-I] Framebuffer Console: PASSED\n");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 5 PHASE 2: ACPI Foundation, Dynamic MMIO & Native PCI Discovery
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 5 Phase 2: Hardware Discovery      \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 5 Phase 2: Hardware Discovery ---\n");
+
+    /* 1. Dynamic Device MMIO Mapping Self-Test */
+    vmm64_test_mmio();
+
+    /* 2. ACPI 2.0+ Root Discovery & Table Parsing */
+    serial64_printf("[INIT] Initializing ACPI subsystem (RSDP: 0x%x)...\n", boot_info->acpi_rsdp);
+    acpi64_init(boot_info->acpi_rsdp);
+    acpi64_parse_tables();
+    acpi64_test();
+
+    /* 3. Native 64-Bit PCI / PCIe Bus Discovery */
+    pci64_init();
+    pci64_enumerate();
+    pci64_test();
+
+    /* 4. Display Formatted Hardware Discovery Report */
+    const acpi64_status_t* acpi_st = acpi64_get_status();
+    const pci64_inventory_t* pci_inv = pci64_get_inventory();
+    vmm64_mmio_stats_t mmio_st;
+    vmm64_get_mmio_stats(&mmio_st);
+
+    serial64_print("\nELSEA OS – Native Hardware Discovery\n");
+    serial64_print("====================================\n\n");
+    serial64_print("Architecture: x86_64\n");
+    serial64_print("Boot Mode: UEFI\n\n");
+
+    serial64_print("ACPI:\n");
+    serial64_printf("  RSDP: %s\n", acpi_st->rsdp_valid ? "VALID" : "NOT PRESENT");
+    serial64_printf("  XSDT: %s\n", acpi_st->xsdt_valid ? "VALID" : (acpi_st->rsdt_valid ? "RSDT VALID" : "NOT PRESENT"));
+    serial64_printf("  MADT: %s\n", acpi_st->madt_valid ? "VALID" : "NOT PRESENT");
+    serial64_printf("  FADT: %s\n", acpi_st->fadt_valid ? "VALID" : "NOT PRESENT");
+    serial64_printf("  HPET: %s\n", acpi_st->hpet_valid ? "VALID" : "NOT PRESENT");
+    serial64_printf("  MCFG: %s\n\n", acpi_st->mcfg_valid ? "VALID" : "NOT PRESENT");
+
+    serial64_print("PCI:\n");
+    serial64_printf("  Enumerated Devices: %d\n", pci_inv->total_devices);
+    serial64_printf("  PCI Bridges: %d\n", pci_inv->bridges);
+    serial64_printf("  xHCI Controllers: %d\n", pci_inv->xhci_controllers);
+    serial64_printf("  NVMe Controllers: %d\n", pci_inv->nvme_controllers);
+    serial64_printf("  AHCI Controllers: %d\n", pci_inv->ahci_controllers);
+    serial64_printf("  Display Controllers: %d\n", pci_inv->display_controllers);
+    serial64_printf("  Network Controllers: %d\n\n", pci_inv->network_controllers);
+
+    serial64_print("MMIO:\n");
+    serial64_printf("  Mappings Created: %d\n", mmio_st.mappings_created);
+    serial64_printf("  Mappings Rejected: %d\n", mmio_st.mappings_rejected);
+    serial64_printf("  Above 4 GiB Mappings: %d\n\n", mmio_st.mappings_above_4g);
+
+    bool hw_pass = (pci_inv->total_devices > 0) && (mmio_st.mappings_created > 0);
+    serial64_printf("Hardware Discovery: %s\n", hw_pass ? "PASS" : "PARTIAL");
+    serial64_print("====================================\n\n");
+
+    fbconsole64_printf("Hardware Discovery: %s (%d PCI Devices, ACPI: %s)\n",
+                       hw_pass ? "PASS" : "PARTIAL",
+                       pci_inv->total_devices,
+                       acpi_st->rsdp_valid ? "VALID" : "NONE");
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 3: 64-Bit VFS, Initrd, EXT2 & Persistent Root
