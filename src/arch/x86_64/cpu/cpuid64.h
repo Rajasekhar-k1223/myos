@@ -22,6 +22,7 @@ typedef struct {
     bool has_sse4_2;
     bool has_avx;
     bool has_apic;
+    bool has_x2apic;
     bool has_nx;
     bool has_1gb_pages;
     bool has_long_mode;

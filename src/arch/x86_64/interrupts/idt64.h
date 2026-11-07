@@ -26,12 +26,20 @@ typedef struct {
     uint64_t rip, cs, rflags, rsp, ss;
 } __attribute__((packed)) registers64_t;
 
+typedef void (*interrupt_handler_t)(registers64_t* regs);
+
 void idt64_init(void);
 void idt64_set_gate(int num, uint64_t handler, uint16_t selector, uint8_t ist, uint8_t flags);
+
+int  interrupt_register(uint8_t vector, interrupt_handler_t handler, const char* name);
+int  interrupt_unregister(uint8_t vector);
+void interrupt_send_eoi(uint8_t vector);
 void exception_handler64(registers64_t* regs);
 
-/* Test flag for deliberate page fault verification */
+/* Test flags for deliberate fault verification */
 extern volatile bool g_expecting_page_fault;
 extern volatile bool g_page_fault_occurred;
+extern volatile bool g_expecting_gp_fault;
+extern volatile bool g_gp_fault_occurred;
 
 #endif /* ELSEA_X86_64_IDT64_H */

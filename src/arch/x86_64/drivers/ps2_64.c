@@ -1,5 +1,6 @@
 #include "ps2_64.h"
 #include "../cpu/cpu64.h"
+#include "../interrupts/apic64.h"
 #include "serial64.h"
 #include <string.h>
 
@@ -127,15 +128,18 @@ void ps2_64_init(uint32_t screen_width, uint32_t screen_height) {
     mouse_write(0xF4);
     (void)mouse_read(); /* Discard ACK */
 
-    /* 5. Unmask IRQ 1 and IRQ 2 (cascade) on Master PIC */
-    uint8_t pic1 = inb(0x21);
-    outb(0x21, pic1 & ~0x06); /* Clear bits 1 and 2 */
-    io_wait();
+    /* 5. Unmask IRQs: on legacy PIC only if APIC is inactive */
+    if (!apic64_is_active()) {
+        uint8_t pic1 = inb(0x21);
+        outb(0x21, pic1 & ~0x06); /* Clear bits 1 and 2 */
+        io_wait();
 
-    /* 6. Unmask IRQ 12 on Slave PIC (bit 4) */
-    uint8_t pic2 = inb(0xA1);
-    outb(0xA1, pic2 & ~0x10); /* Clear bit 4 */
-    io_wait();
+        uint8_t pic2 = inb(0xA1);
+        outb(0xA1, pic2 & ~0x10); /* Clear bit 4 */
+        io_wait();
+    } else {
+        serial64_print("[PS2_64] APIC active: interrupts routed through IOAPIC (PIC remains masked).\n");
+    }
 
     serial64_printf("[PS2_64] PS/2 Keyboard (IRQ 1) and Mouse (IRQ 12) initialized (%dx%d).\n",
                     s_screen_w, s_screen_h);

@@ -217,6 +217,9 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/cpu/cpuid64.c \
                   src/arch/x86_64/interrupts/idt64.c \
                   src/arch/x86_64/interrupts/exceptions64.c \
+                  src/arch/x86_64/interrupts/apic64.c \
+                  src/arch/x86_64/interrupts/ioapic64.c \
+                  src/arch/x86_64/interrupts/apic_timer64.c \
                   src/arch/x86_64/memory/pmm64.c \
                   src/arch/x86_64/memory/vmm64.c \
                   src/arch/x86_64/memory/heap64.c \

@@ -1,5 +1,6 @@
 #include "pit64.h"
 #include "../cpu/cpu64.h"
+#include "../interrupts/apic_timer64.h"
 #include "serial64.h"
 
 #define PIT_CHANNEL0  0x40
@@ -15,6 +16,11 @@ static volatile uint64_t g_pit_ticks = 0;
 static uint32_t g_pit_hz = 100;
 
 void pit64_init(uint32_t hz) {
+    if (apic_timer64_is_active()) {
+        serial64_print("[PIT64] Local APIC timer active; skipping legacy 8254 PIT initialization.\n");
+        return;
+    }
+
     g_pit_hz = hz;
     g_pit_ticks = 0;
 

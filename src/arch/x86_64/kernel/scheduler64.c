@@ -2,6 +2,7 @@
 #include "../cpu/cpu64.h"
 #include "../cpu/gdt64.h"
 #include "../drivers/serial64.h"
+#include "../interrupts/idt64.h"
 #include <string.h>
 
 static volatile uint64_t g_uptime_ticks = 0;
@@ -101,8 +102,8 @@ void scheduler64_switch(registers64_t* regs) {
 void scheduler64_tick(registers64_t* regs) {
     g_uptime_ticks++;
 
-    /* Send EOI to PIC */
-    outb(0x20, 0x20);
+    /* Send EOI to active interrupt controller (APIC or PIC) */
+    interrupt_send_eoi((uint8_t)regs->int_no);
 
     /* Update sleeping processes */
     for (int i = 0; i < MAX_PROCESSES; i++) {

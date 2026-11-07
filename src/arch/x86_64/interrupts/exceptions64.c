@@ -1,4 +1,6 @@
 #include "idt64.h"
+#include "apic64.h"
+#include "apic_timer64.h"
 #include "../cpu/cpu64.h"
 #include "../drivers/serial64.h"
 #include "../drivers/fbconsole64.h"
@@ -6,6 +8,7 @@
 #include "../kernel/scheduler64.h"
 #include "../kernel/process64.h"
 #include "../drivers/ps2_64.h"
+#include <string.h>
 
 volatile bool g_expecting_page_fault = false;
 volatile bool g_page_fault_occurred  = false;
@@ -14,6 +17,9 @@ volatile uint64_t g_page_fault_recovery_rip = 0;
 volatile bool g_expecting_gp_fault = false;
 volatile bool g_gp_fault_occurred  = false;
 volatile uint64_t g_gp_fault_recovery_rip = 0;
+
+static interrupt_handler_t s_interrupt_handlers[256];
+static const char* s_handler_names[256];
 
 static const char* exception_names[32] = {
     "Divide-by-Zero (#DE)",
@@ -46,35 +52,105 @@ static const char* exception_names[32] = {
     "Reserved"
 };
 
+int interrupt_register(uint8_t vector, interrupt_handler_t handler, const char* name) {
+    if (vector < 32 || vector == 128) {
+        serial64_printf("[IDT64] Cannot register handler for architectural vector %d\n", vector);
+        return -1;
+    }
+    s_interrupt_handlers[vector] = handler;
+    s_handler_names[vector] = name ? name : "unnamed";
+    return 0;
+}
+
+int interrupt_unregister(uint8_t vector) {
+    if (vector < 32 || vector == 128) return -1;
+    s_interrupt_handlers[vector] = NULL;
+    s_handler_names[vector] = NULL;
+    return 0;
+}
+
+void interrupt_send_eoi(uint8_t vector) {
+    if (apic64_is_active()) {
+        apic64_eoi();
+    } else {
+        if (vector >= 40) {
+            outb(0xA0, 0x20);
+        }
+        outb(0x20, 0x20);
+    }
+}
+
+static void default_kbd_handler(registers64_t* regs) {
+    (void)regs;
+    kbd64_irq_handler();
+}
+
+static void default_mouse_handler(registers64_t* regs) {
+    (void)regs;
+    mouse64_irq_handler();
+}
+
 void exception_handler64(registers64_t* regs) {
     if (!regs) return;
 
-    /* Handle Syscall Dispatch (Vector 128 / 0x80) */
+    /* 1. Handle Syscall Dispatch (Vector 128 / 0x80) */
     if (regs->int_no == 128) {
         syscall64_handler(regs);
         return;
     }
 
-    /* Handle PIT Timer Tick (Vector 32 / IRQ 0) */
-    if (regs->int_no == 32) {
-        scheduler64_tick(regs);
+    /* 2. Handle Local APIC Spurious Interrupt (Vector 255 / 0xFF) */
+    if (regs->int_no == 255) {
+        apic64_handle_spurious();
+        /* Intel SDM Vol 3A, 10.9: Do NOT send EOI on spurious interrupts */
         return;
     }
 
-    /* Handle PS/2 Keyboard (Vector 33 / IRQ 1) */
-    if (regs->int_no == 33) {
-        kbd64_irq_handler();
-        outb(0x20, 0x20);
+    /* 3. Handle Local APIC Error Interrupt (Vector 254 / 0xFE) */
+    if (regs->int_no == 254) {
+        apic64_handle_error();
         return;
     }
 
-    /* Handle PS/2 Mouse (Vector 44 / IRQ 12) */
-    if (regs->int_no == 44) {
-        mouse64_irq_handler();
-        outb(0xA0, 0x20);
-        outb(0x20, 0x20);
+    /* 4. External Hardware Interrupts (Vectors 32 - 253) */
+    if (regs->int_no >= 32) {
+        uint8_t vec = (uint8_t)regs->int_no;
+
+        /* Auto-register default handlers on first invocation if unassigned */
+        if (!s_interrupt_handlers[vec]) {
+            if (vec == 32) {
+                s_interrupt_handlers[32] = scheduler64_tick;
+                s_handler_names[32] = "PIT Timer (Legacy)";
+            } else if (vec == 33) {
+                s_interrupt_handlers[33] = default_kbd_handler;
+                s_handler_names[33] = "PS/2 Keyboard";
+            } else if (vec == 44) {
+                s_interrupt_handlers[44] = default_mouse_handler;
+                s_handler_names[44] = "PS/2 Mouse";
+            } else if (vec == 64) {
+                s_interrupt_handlers[64] = apic_timer64_handler;
+                s_handler_names[64] = "APIC Timer";
+            }
+        }
+
+        if (s_interrupt_handlers[vec]) {
+            s_interrupt_handlers[vec](regs);
+        } else {
+            serial64_printf("[INTR] Unhandled hardware interrupt vector %d\n", vec);
+        }
+
+        /*
+         * Send EOI for non-timer device interrupts.
+         * Note: Timer interrupts (vector 32 or 64) handle their own EOI inside scheduler64_tick
+         * before task switching to avoid preempting with an unacknowledged APIC interrupt.
+         */
+        if (vec != 32 && vec != 64) {
+            interrupt_send_eoi(vec);
+        }
         return;
     }
+
+    /* 5. Architectural CPU Exceptions (Vectors 0 - 31) */
 
     /* Handle General Protection Fault (#GP, Vector 13) */
     if (regs->int_no == 13) {
@@ -91,7 +167,7 @@ void exception_handler64(registers64_t* regs) {
         /* Check if exception occurred in User Mode (Ring 3, CS = 0x1B) */
         if (regs->cs == 0x1B || (regs->cs & 3) == 3) {
             process64_t* cur = process64_get_current();
-            serial64_printf("[SECURITY] #GP (General Protection Fault) in User Process '%s' (PID %d) at RIP 0x%x, Error: 0x%x!\n",
+            serial64_printf("[SECURITY] #GP in User Process '%s' (PID %d) at RIP 0x%x, Error: 0x%x!\n",
                             cur ? cur->name : "unknown", cur ? cur->pid : 0, regs->rip, regs->err_code);
             fbconsole64_printf("\n[USER FAULT] #GP in process '%s' (PID %d) at 0x%x. Terminating.\n",
                                cur ? cur->name : "unknown", cur ? cur->pid : 0, regs->rip);
@@ -122,7 +198,7 @@ void exception_handler64(registers64_t* regs) {
         /* Check if exception occurred in User Mode (Ring 3, CS = 0x1B) */
         if (regs->cs == 0x1B || (regs->cs & 3) == 3) {
             process64_t* cur = process64_get_current();
-            serial64_printf("[SECURITY] #PF (Page Fault) in User Process '%s' (PID %d) at RIP 0x%x, CR2: 0x%x, Error: 0x%x!\n",
+            serial64_printf("[SECURITY] #PF in User Process '%s' (PID %d) at RIP 0x%x, CR2: 0x%x, Error: 0x%x!\n",
                             cur ? cur->name : "unknown", cur ? cur->pid : 0, regs->rip, fault_addr, regs->err_code);
             fbconsole64_printf("\n[USER FAULT] #PF in process '%s' (PID %d) at 0x%x (CR2: 0x%x). Terminating.\n",
                                cur ? cur->name : "unknown", cur ? cur->pid : 0, regs->rip, fault_addr);
@@ -144,11 +220,11 @@ void exception_handler64(registers64_t* regs) {
                         (regs->err_code >> 4) & 1);
         serial64_print("=======================================================\n");
 
-        fbconsole64_set_color(0x00EF4444, 0x000F172A); /* Red on Navy */
+        fbconsole64_set_color(0x00EF4444, 0x000F172A);
         fbconsole64_printf("\n*** KERNEL PANIC: Page Fault (#PF) at 0x%x ***\n", regs->rip);
         fbconsole64_printf("Fault Address (CR2): 0x%x | Error: 0x%x\n", fault_addr, regs->err_code);
     } else if (regs->cs == 0x1B || (regs->cs & 3) == 3) {
-        /* General User Mode Exception (e.g. #UD Invalid Opcode, #DE Divide Error) */
+        /* General User Mode Exception */
         const char* name = (regs->int_no < 32) ? exception_names[regs->int_no] : "Fault";
         process64_t* cur = process64_get_current();
         serial64_printf("[SECURITY] Exception %s (Vector %d) in User Process '%s' (PID %d) at RIP 0x%x, Error: 0x%x!\n",
@@ -181,4 +257,3 @@ void exception_handler64(registers64_t* regs) {
         __asm__ volatile ("cli; hlt");
     }
 }
-

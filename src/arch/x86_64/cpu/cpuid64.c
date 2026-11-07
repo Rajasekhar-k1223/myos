@@ -45,6 +45,7 @@ void cpuid64_get_info(cpu64_info_t* info) {
     info->has_ssse3  = (ecx & (1 << 9))  != 0;
     info->has_sse4_1 = (ecx & (1 << 19)) != 0;
     info->has_sse4_2 = (ecx & (1 << 20)) != 0;
+    info->has_x2apic = (ecx & (1 << 21)) != 0;
     info->has_avx    = (ecx & (1 << 28)) != 0;
 
     /* Extended Leaf 0x80000000 */

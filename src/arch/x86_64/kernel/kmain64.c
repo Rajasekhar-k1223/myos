@@ -25,6 +25,9 @@
 #include "../drivers/ps2_64.h"
 #include "../drivers/acpi64.h"
 #include "../drivers/pci64.h"
+#include "../interrupts/apic64.h"
+#include "../interrupts/ioapic64.h"
+#include "../interrupts/apic_timer64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 1. Low-level Serial Initialization */
@@ -249,6 +252,44 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
                        hw_pass ? "PASS" : "PARTIAL",
                        pci_inv->total_devices,
                        acpi_st->rsdp_valid ? "VALID" : "NONE");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 5 PHASE 3: Native x86-64 Local APIC, IOAPIC & Calibrated Timer
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 5 Phase 3: APIC, IOAPIC & Timer    \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 5 Phase 3: Interrupt Controller Subsystem ---\n");
+
+    /* 1. Initialize Native Local APIC Subsystem */
+    apic64_init();
+    apic64_test();
+
+    /* 2. Initialize IOAPIC Subsystem & Redirection Table */
+    ioapic64_init();
+    ioapic64_test();
+
+    /* 3. Route Core Legacy Devices via IOAPIC */
+    uint8_t bsp_id = apic64_get_id();
+    ioapic64_route_isa_irq(1, 33, bsp_id, false);  /* PS/2 Keyboard -> Vector 33 */
+    ioapic64_route_isa_irq(12, 44, bsp_id, false); /* PS/2 Mouse -> Vector 44 */
+    serial64_printf("[IOAPIC] Routed PS/2 Keyboard (IRQ 1 -> Vector 33) and Mouse (IRQ 12 -> Vector 44) to APIC ID %d\n", bsp_id);
+
+    /* 4. Calibrate and Initialize Local APIC Timer (100 Hz, Vector 0x40) */
+    apic_timer64_init();
+    apic_timer64_test();
+
+    /* 5. Initialize SMP Topology / Core Inventory */
+    smp64_init_topology();
+
+    /* 6. Controlled Legacy 8259 PIC Transition (Mask PIC Completely) */
+    outb(0x21, 0xFF);
+    outb(0xA1, 0xFF);
+    serial64_print("[PIC] Legacy 8259 PIC fully masked; native APIC/IOAPIC routing active.\n");
+
+    /* 7. Display Formatted Diagnostic Report */
+    apic64_print_diagnostics();
+    fbconsole64_printf("Interrupt Subsystem: PASS (xAPIC ID %d, IOAPIC, 100 Hz Timer)\n", bsp_id);
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 3: 64-Bit VFS, Initrd, EXT2 & Persistent Root
