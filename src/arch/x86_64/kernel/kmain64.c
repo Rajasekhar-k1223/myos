@@ -33,6 +33,9 @@
 #include "../drivers/usb/hid/hid64.h"
 #include "../drivers/nvme/nvme64.h"
 #include "../drivers/ahci/ahci64.h"
+#include "../storage/storage64.h"
+#include "../storage/partition_manager64.h"
+#include "../storage/recovery64.h"
 #include "../input/input64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -367,18 +370,16 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
         fbconsole64_printf("[WARN] Initrd mount failed or not provided\n");
     }
 
-    /* 4. Initialize Block Storage (ATA PIO) */
-    int ata_res = storage_ata64_init();
-    if (ata_res == 0) {
-        fbconsole64_printf("[INIT] Block Storage (/dev/sda): Online\n");
-    } else {
-        fbconsole64_printf("[WARN] Block storage not detected on Primary IDE\n");
-    }
+    /* 4. Sprint 5 Phase 8: Unified Storage Manager & Persistent Root */
+    storage64_init();
+    storage64_test();
+    int root_res = storage64_mount_root();
+    storage64_print_diagnostics();
 
-    /* 5. Perform Persistent Root Transition to EXT2 */
-    int root_res = rootfs64_init_persistent();
     if (root_res == 1) {
-        fbconsole64_printf("[ROOTFS] Persistent Root Active: EXT2 (/dev/sda1 -> /)\n");
+        const storage_manager_state_t* sm_st = storage64_get_state();
+        fbconsole64_printf("[ROOTFS] Persistent Root Active: %s (Partition #%u -> /)\n",
+                           sm_st->root_device_name, (uint64_t)sm_st->root_partition_index);
         fbconsole64_printf("[ROOTFS] Recovery Initrd: Preserved at /initrd\n");
     } else {
         fbconsole64_printf("[ROOTFS] Remaining on Initrd Recovery Environment\n");

@@ -39,6 +39,7 @@ int nvme_block_init(nvme_queue_pair_t* io_qp, const nvme_namespace_t* ns, block_
     strncpy(out_dev->model, "ELSEA NVMe Storage", sizeof(out_dev->model) - 1);
     strncpy(out_dev->serial, "NVME0001", sizeof(out_dev->serial) - 1);
     out_dev->type = BLOCK_DEV_NVME;
+    out_dev->state = BLOCK_STATE_READY;
     out_dev->sector_count = ns->block_count;
     out_dev->sector_size = sec_size;
     out_dev->is_online = true;

@@ -8,6 +8,9 @@
 static ahci_controller_state_t s_ahci;
 
 int ahci64_init(void) {
+    if (s_ahci.initialized) {
+        return 0;
+    }
     memset(&s_ahci, 0, sizeof(s_ahci));
 
     /* 1. Discover AHCI PCI Controller (Class 0x01, Subclass 0x06, Prog-IF 0x01) */

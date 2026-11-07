@@ -124,16 +124,11 @@ static int ata64_op_read(block_device_t* dev, uint64_t lba, uint32_t count, void
 }
 
 static int ata64_op_write(block_device_t* dev, uint64_t lba, uint32_t count, const void* buf) {
-    if (!dev || !buf) return BLOCK_ERR_INVALID;
-    if (!block_device_check_bounds(dev, lba, count)) return BLOCK_ERR_BOUNDS;
-    if (dev->read_only) return BLOCK_ERR_READONLY;
-
-    const uint8_t* src = (const uint8_t*)buf;
-    for (uint32_t i = 0; i < count; i++) {
-        int err = ata64_write_sector28((uint32_t)(lba + i), src + (i * 512));
-        if (err != BLOCK_OK) return err;
-    }
-    return BLOCK_OK;
+    (void)dev;
+    (void)lba;
+    (void)count;
+    (void)buf;
+    return BLOCK_ERR_READONLY;
 }
 
 static int ata64_op_flush(block_device_t* dev) {
@@ -175,7 +170,7 @@ static int ata64_op_identify(block_device_t* dev) {
     if (dev->sector_count == 0) dev->sector_count = 1048576; /* Default 512 MB */
     dev->sector_size  = 512;
     dev->is_online    = true;
-    dev->read_only    = false;
+    dev->read_only    = true;
 
     /* Model string (words 27-46, byte-swapped) */
     char* model = dev->model;
@@ -200,6 +195,7 @@ int storage_ata64_init(void) {
     memset(&s_ata_dev, 0, sizeof(s_ata_dev));
     strncpy(s_ata_dev.name, "sda", sizeof(s_ata_dev.name) - 1);
     s_ata_dev.type = BLOCK_DEV_ATA;
+    s_ata_dev.state = BLOCK_STATE_READY;
     s_ata_dev.ops  = &s_ata_ops;
 
     int rc = ata64_op_identify(&s_ata_dev);

@@ -41,6 +41,7 @@ int ahci_block_init(ahci_port_t* port, const ahci_identify_info_t* info, uint8_t
     strncpy(out_dev->model, info->model, sizeof(out_dev->model) - 1);
     strncpy(out_dev->serial, info->serial, sizeof(out_dev->serial) - 1);
     out_dev->type = BLOCK_DEV_AHCI;
+    out_dev->state = BLOCK_STATE_READY;
     out_dev->sector_count = info->sector_count;
     out_dev->sector_size = sec_size;
     out_dev->is_online = true;

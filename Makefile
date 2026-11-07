@@ -245,6 +245,10 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/drivers/ahci/ahci64.c \
                   src/arch/x86_64/storage/storage_ata64.c \
                   src/arch/x86_64/storage/partition64.c \
+                  src/arch/x86_64/storage/partition_manager64.c \
+                  src/arch/x86_64/storage/fs_probe64.c \
+                  src/arch/x86_64/storage/recovery64.c \
+                  src/arch/x86_64/storage/storage64.c \
                   src/shared/block/block_device.c \
                   src/shared/tar/tar.c \
                   src/shared/ext2/ext2.c \
@@ -436,7 +440,7 @@ splash:
 
 clean:
 	rm -f src/*.o src/storage/*.o src/installer_engine/*.o elsea.bin elsea.iso
-	rm -f src/arch/x86_64/boot/*.o src/arch/x86_64/cpu/*.o src/arch/x86_64/drivers/*.o src/arch/x86_64/interrupts/*.o src/arch/x86_64/kernel/*.o src/arch/x86_64/memory/*.o src/arch/x86_64/storage/*.o
+	rm -f src/arch/x86_64/boot/*.o src/arch/x86_64/cpu/*.o src/arch/x86_64/drivers/*.o src/arch/x86_64/drivers/*/*.o src/arch/x86_64/drivers/*/*/*.o src/arch/x86_64/interrupts/*.o src/arch/x86_64/kernel/*.o src/arch/x86_64/memory/*.o src/arch/x86_64/storage/*.o src/arch/x86_64/input/*.o
 	rm -f src/shared/block/*.o src/shared/tar/*.o src/shared/ext2/*.o src/shared/vfs/*.o src/shared/config/*.o
 	rm -f src/uefi/*.o src/uefi/*.so src/uefi/BOOTX64.EFI kernel64.elf kernel64.bin initrd64.tar
 	rm -rf isodir

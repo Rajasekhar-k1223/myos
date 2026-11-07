@@ -22,6 +22,9 @@ static int nvme_wait_csts_rdy(uint64_t bar0, uint32_t expected_rdy, uint32_t tim
 }
 
 int nvme64_init(void) {
+    if (s_nvme.initialized) {
+        return 0;
+    }
     memset(&s_nvme, 0, sizeof(s_nvme));
 
     /* 1. Discover NVMe PCIe Controller */

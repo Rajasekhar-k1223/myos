@@ -336,6 +336,7 @@ bool ext2_64_is_mounted(void) {
 
 int ext2_64_sync(void) {
     if (!s_mounted || !s_ext2_dev) return -1;
+    if (s_ext2_dev->read_only) return 0;
 
     /* Write updated Superblock */
     uint8_t sb_buf[1024];
