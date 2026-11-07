@@ -61,6 +61,12 @@ uint32_t pci64_read_config_32(uint16_t segment, uint8_t bus, uint8_t slot, uint8
 uint16_t pci64_read_config_16(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func, uint16_t offset);
 uint8_t  pci64_read_config_8(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func, uint16_t offset);
 
+void pci64_write_config_32(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func, uint16_t offset, uint32_t val);
+void pci64_write_config_16(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func, uint16_t offset, uint16_t val);
+void pci64_write_config_8(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func, uint16_t offset, uint8_t val);
+
+int  pci64_enable_bus_master(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func);
+
 const pci64_inventory_t* pci64_get_inventory(void);
 const pci64_device_t*    pci64_get_device(uint32_t index);
 uint32_t                 pci64_get_device_count(void);

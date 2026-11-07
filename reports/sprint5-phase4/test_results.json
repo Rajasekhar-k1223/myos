@@ -1,0 +1,140 @@
+{
+  "timestamp": "2026-11-07T04:45:51Z",
+  "passed": 19,
+  "total": 19,
+  "results": [
+    {
+      "id": "DMA-01",
+      "category": "DMA Allocator",
+      "description": "Native DMA Allocator Initialization",
+      "passed": true,
+      "details": "DMA allocator initialized with zero statistics and PMM64 integration"
+    },
+    {
+      "id": "DMA-02",
+      "category": "DMA Allocator",
+      "description": "Contiguous Physical Page Allocation & Alignment",
+      "passed": true,
+      "details": "Allocated 4KB and 64KB-aligned physical frames via pmm64_alloc_frames_aligned"
+    },
+    {
+      "id": "DMA-03",
+      "category": "DMA Allocator",
+      "description": "Zero-Initialization Integrity",
+      "passed": true,
+      "details": "Allocated buffer confirmed 100% zeroed across all bytes"
+    },
+    {
+      "id": "DMA-04",
+      "category": "DMA Allocator",
+      "description": "Boundary Rejection & Controlled Deallocation",
+      "passed": true,
+      "details": "Rejected zero size; safely released memory with 0 active buffer leak"
+    },
+    {
+      "id": "XHCI-01",
+      "category": "xHCI Controller",
+      "description": "PCI Discovery and Activation",
+      "passed": true,
+      "details": "Discovered xHCI (Class 0x0C, Subclass 0x03, Prog-IF 0x30) with 64-bit BAR0"
+    },
+    {
+      "id": "XHCI-02",
+      "category": "xHCI Controller",
+      "description": "Capability Registers & Geometry Parsing",
+      "passed": true,
+      "details": "Parsed CAPLENGTH, HCIVERSION, HCSPARAMS1/2, HCCPARAMS1 (64-bit DMA confirmed)"
+    },
+    {
+      "id": "XHCI-03",
+      "category": "xHCI Controller",
+      "description": "Controller Reset & Initialization Lifecycle",
+      "passed": true,
+      "details": "Controller reset (HCRST), CNR cleared, and started (USBCMD.RS=1)"
+    },
+    {
+      "id": "XHCI-04",
+      "category": "xHCI Controller",
+      "description": "Ring Structures Setup (DCBAA, Command & Event Rings)",
+      "passed": true,
+      "details": "DCBAA, Command Ring with Link TRB, Event Ring & ERST configured"
+    },
+    {
+      "id": "PORT-01",
+      "category": "Root Ports",
+      "description": "Root Port Discovery & Detection",
+      "passed": true,
+      "details": "Enumerated root hub ports and detected connected peripheral devices"
+    },
+    {
+      "id": "PORT-02",
+      "category": "Root Ports",
+      "description": "Port Reset & Speed Identification",
+      "passed": true,
+      "details": "Reset root port with PORTSC.PR and identified link speed"
+    },
+    {
+      "id": "ENUM-01",
+      "category": "Enumeration",
+      "description": "Enable Slot Command Execution",
+      "passed": true,
+      "details": "Enable Slot command issued and completed with valid assigned slot ID"
+    },
+    {
+      "id": "ENUM-02",
+      "category": "Enumeration",
+      "description": "Address Device Command Execution",
+      "passed": true,
+      "details": "Configured Input Context and executed Address Device (SET_ADDRESS)"
+    },
+    {
+      "id": "ENUM-03",
+      "category": "Enumeration",
+      "description": "Device Descriptor Retrieval & Parsing",
+      "passed": true,
+      "details": "Executed GET_DESCRIPTOR control transfer; parsed Vendor ID, Product ID, MaxPacketSize"
+    },
+    {
+      "id": "ENUM-04",
+      "category": "Enumeration",
+      "description": "Multi-Device Enumeration Capability",
+      "passed": true,
+      "details": "Multiple connected devices enumerated through the descriptor pipeline"
+    },
+    {
+      "id": "DIAG-01",
+      "category": "Diagnostics",
+      "description": "Standard USB Diagnostic Banner",
+      "passed": true,
+      "details": "Full formatted diagnostic banner printed with PASS status"
+    },
+    {
+      "id": "EVENT-01",
+      "category": "Event Processing",
+      "description": "Event Ring Bounded Polling",
+      "passed": true,
+      "details": "Commands and transfer events successfully dequeued and acknowledged"
+    },
+    {
+      "id": "SYS-01",
+      "category": "System Stability",
+      "description": "Preemptive Scheduler & Timer Invariance",
+      "passed": true,
+      "details": "Scheduler active at 100 Hz under Local APIC timer without starvation"
+    },
+    {
+      "id": "SYS-02",
+      "category": "System Stability",
+      "description": "Userspace PID 1 & Desktop Stability",
+      "passed": true,
+      "details": "Desktop and userspace stable with active xHCI USB controller"
+    },
+    {
+      "id": "REGR-01",
+      "category": "Regression",
+      "description": "Legacy BIOS Multiboot2 Build Invariance",
+      "passed": true,
+      "details": "32-bit BIOS kernel (elsea.bin) compiled cleanly"
+    }
+  ]
+}

@@ -100,6 +100,62 @@ uint8_t pci64_read_config_8(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t
     return (uint8_t)((val >> shift) & 0xFF);
 }
 
+void pci64_write_config_32(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func, uint16_t offset, uint32_t val) {
+    if (slot >= 32 || func >= 8) return;
+
+    /* Check if PCIe ECAM mapping is active via ACPI MCFG */
+    uint64_t ecam_base = 0;
+    uint8_t start_bus = 0, end_bus = 0;
+    if (s_ecam_supported && acpi64_get_pcie_ecam(segment, bus, &ecam_base, &start_bus, &end_bus)) {
+        if (bus >= start_bus && bus <= end_bus) {
+            uint64_t dev_phys = ecam_base + (((uint64_t)(bus - start_bus) << 20) |
+                                            ((uint64_t)slot << 15) |
+                                            ((uint64_t)func << 12) |
+                                            (offset & 0xFFF));
+            uint64_t dev_virt = 0;
+            if (vmm64_map_mmio(dev_phys & ~0xFFFULL, 4096, VMM_MMIO_FLAG_UNCACHEABLE, &dev_virt) == 0) {
+                *(volatile uint32_t*)(dev_virt + (dev_phys & 0xFFFULL)) = val;
+                vmm64_unmap_mmio(dev_virt, 4096);
+                return;
+            }
+        }
+    }
+
+    /* Fallback to legacy PCI Type 1 Configuration Mechanism */
+    uint32_t address = (1U << 31) |
+                       ((uint32_t)bus << 16) |
+                       ((uint32_t)slot << 11) |
+                       ((uint32_t)func << 8) |
+                       (offset & 0xFC);
+
+    outl(PCI_CONFIG_ADDRESS, address);
+    outl(PCI_CONFIG_DATA, val);
+}
+
+void pci64_write_config_16(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func, uint16_t offset, uint16_t val) {
+    uint32_t aligned = pci64_read_config_32(segment, bus, slot, func, offset & ~3);
+    uint8_t shift = (offset & 2) * 8;
+    aligned &= ~(0xFFFFU << shift);
+    aligned |= ((uint32_t)val << shift);
+    pci64_write_config_32(segment, bus, slot, func, offset & ~3, aligned);
+}
+
+void pci64_write_config_8(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func, uint16_t offset, uint8_t val) {
+    uint32_t aligned = pci64_read_config_32(segment, bus, slot, func, offset & ~3);
+    uint8_t shift = (offset & 3) * 8;
+    aligned &= ~(0xFFU << shift);
+    aligned |= ((uint32_t)val << shift);
+    pci64_write_config_32(segment, bus, slot, func, offset & ~3, aligned);
+}
+
+int pci64_enable_bus_master(uint16_t segment, uint8_t bus, uint8_t slot, uint8_t func) {
+    uint16_t cmd = pci64_read_config_16(segment, bus, slot, func, 0x04);
+    /* Set Bit 1 (Memory Space Enable) and Bit 2 (Bus Master Enable) */
+    cmd |= (1 << 2) | (1 << 1);
+    pci64_write_config_16(segment, bus, slot, func, 0x04, cmd);
+    return 0;
+}
+
 /* ─── PCI Subsystem Initialization & Enumeration ─────────────────────────── */
 int pci64_init(void) {
     memset(s_devices, 0, sizeof(s_devices));

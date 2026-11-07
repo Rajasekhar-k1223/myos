@@ -28,6 +28,8 @@
 #include "../interrupts/apic64.h"
 #include "../interrupts/ioapic64.h"
 #include "../interrupts/apic_timer64.h"
+#include "../memory/dma64.h"
+#include "../drivers/usb/xhci64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 1. Low-level Serial Initialization */
@@ -290,6 +292,30 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 7. Display Formatted Diagnostic Report */
     apic64_print_diagnostics();
     fbconsole64_printf("Interrupt Subsystem: PASS (xAPIC ID %d, IOAPIC, 100 Hz Timer)\n", bsp_id);
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 5 PHASE 4: Native x86-64 DMA & USB xHCI Controller Driver
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 5 Phase 4: DMA & USB xHCI Driver   \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 5 Phase 4: Native DMA & USB xHCI Driver ---\n");
+
+    /* 1. Initialize and Test Native DMA Allocator */
+    dma64_init();
+    dma64_test();
+
+    /* 2. Initialize and Test USB xHCI Host Controller */
+    xhci64_init();
+    xhci64_test();
+
+    /* 3. Output Formatted USB Diagnostic Report */
+    xhci64_print_diagnostics();
+    const xhci_status_t* xhci_st = xhci64_get_status();
+    fbconsole64_printf("USB Controller: %s (xHCI %s, Ports: %d, Devices: %d)\n",
+                       xhci_st->running ? "PASS" : "PARTIAL",
+                       xhci_st->running ? "Running" : "Halted",
+                       xhci_st->total_ports, xhci_st->devices_enumerated);
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 3: 64-Bit VFS, Initrd, EXT2 & Persistent Root

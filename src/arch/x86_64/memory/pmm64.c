@@ -254,6 +254,37 @@ uint64_t pmm64_alloc_frames(size_t count) {
     return 0;
 }
 
+uint64_t pmm64_alloc_frames_aligned(size_t count, uint64_t alignment, uint64_t max_phys) {
+    if (count == 0) return 0;
+    if (alignment < PAGE_SIZE) alignment = PAGE_SIZE;
+    uint64_t align_frames = alignment / PAGE_SIZE;
+    if (align_frames == 0) align_frames = 1;
+
+    uint64_t max_frame = g_pmm_total_frames;
+    if (max_phys != 0 && (max_phys / PAGE_SIZE) < max_frame) {
+        max_frame = (max_phys / PAGE_SIZE) + 1;
+    }
+
+    for (uint64_t f = 0; f + count <= max_frame; f += align_frames) {
+        bool all_free = true;
+        for (uint64_t i = 0; i < count; i++) {
+            if (bitmap_test(f + i)) {
+                all_free = false;
+                break;
+            }
+        }
+        if (all_free) {
+            for (uint64_t i = 0; i < count; i++) {
+                bitmap_set(f + i);
+            }
+            g_pmm_free_frames -= count;
+            g_pmm_used_frames += count;
+            return f * PAGE_SIZE;
+        }
+    }
+    return 0;
+}
+
 void pmm64_free_frame(uint64_t phys_addr) {
     uint64_t frame = phys_addr / PAGE_SIZE;
     if (frame < g_pmm_total_frames && bitmap_test(frame)) {
