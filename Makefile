@@ -230,6 +230,12 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/drivers/usb/hid/keyboard64.c \
                   src/arch/x86_64/drivers/usb/hid/mouse64.c \
                   src/arch/x86_64/drivers/usb/hid/hid64.c \
+                  src/arch/x86_64/drivers/nvme/nvme_prp64.c \
+                  src/arch/x86_64/drivers/nvme/nvme_queue64.c \
+                  src/arch/x86_64/drivers/nvme/nvme_namespace64.c \
+                  src/arch/x86_64/drivers/nvme/nvme_diag64.c \
+                  src/arch/x86_64/drivers/nvme/nvme_block64.c \
+                  src/arch/x86_64/drivers/nvme/nvme64.c \
                   src/arch/x86_64/storage/storage_ata64.c \
                   src/arch/x86_64/storage/partition64.c \
                   src/shared/block/block_device.c \

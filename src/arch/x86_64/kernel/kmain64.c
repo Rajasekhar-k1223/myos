@@ -31,6 +31,7 @@
 #include "../memory/dma64.h"
 #include "../drivers/usb/xhci64.h"
 #include "../drivers/usb/hid/hid64.h"
+#include "../drivers/nvme/nvme64.h"
 #include "../input/input64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -385,6 +386,23 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 6. Run Filesystem Self-Test Suite (Tests A through F) */
     fs_tests64_run_all();
     fbconsole64_printf("[TESTS] Filesystem Verification Suite: COMPLETED\n");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 5 PHASE 6: Native x86-64 NVMe Storage Driver & GPT/EXT2 Integration
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 5 Phase 6: Native PCIe NVMe Driver \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 5 Phase 6: Native NVMe Storage ---\n");
+
+    /* Initialize and Test NVMe Storage Subsystem */
+    nvme64_init();
+    nvme64_test();
+    const nvme_controller_state_t* nvme_st = nvme64_get_state();
+    fbconsole64_printf("NVMe Controller: %s (%s, NS: %u, Read-Only: YES)\n",
+                       nvme_st->present ? "FOUND" : "NOT FOUND",
+                       nvme_st->initialized ? "ONLINE" : "OFFLINE",
+                       nvme_st->initialized ? 1 : 0);
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1

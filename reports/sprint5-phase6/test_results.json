@@ -1,0 +1,120 @@
+{
+  "phase": "Sprint 5 Phase 6: Native NVMe Storage",
+  "total": 16,
+  "passed": 16,
+  "failed": 0,
+  "tests": [
+    {
+      "id": "NVME-01",
+      "category": "PCI Discovery",
+      "description": "Native PCIe NVMe Discovery & 64-bit BAR0 Decoding",
+      "passed": true,
+      "details": "Discovered Class 0x01, Subclass 0x08, Prog-IF 0x02 and mapped uncached MMIO window"
+    },
+    {
+      "id": "NVME-02",
+      "category": "Controller Capabilities",
+      "description": "CAP Register Decoding (MQES, Timeout, Doorbell Stride)",
+      "passed": true,
+      "details": "Decoded MQES=2048, CAP.TO timeout, and 4-byte doorbell stride"
+    },
+    {
+      "id": "NVME-03",
+      "category": "Controller Lifecycle",
+      "description": "Controller Reset & Ready State Synchronization",
+      "passed": true,
+      "details": "Executed clean disable sequence (CC.EN=0, CSTS.RDY=0) and enabled with CC.EN=1"
+    },
+    {
+      "id": "NVME-04",
+      "category": "Queue Setup",
+      "description": "Admin Queue Pair Allocation (AQA, ASQ, ACQ)",
+      "passed": true,
+      "details": "Configured 64-entry contiguous DMA Admin SQ and CQ and programmed AQA/ASQ/ACQ"
+    },
+    {
+      "id": "NVME-05",
+      "category": "Identify Controller",
+      "description": "Identify Controller Command Processing (CNS=0x01)",
+      "passed": true,
+      "details": "Issued Identify Controller opcode 0x06 (CNS 0x01), parsed Model, Serial, and Firmware"
+    },
+    {
+      "id": "NVME-06",
+      "category": "Identify Namespace",
+      "description": "Identify Namespace 1 Command Processing (CNS=0x00)",
+      "passed": true,
+      "details": "Issued Identify Namespace opcode 0x06 (CNS 0x00, NSID 1), parsed 131072 blocks at 512B/sector"
+    },
+    {
+      "id": "NVME-07",
+      "category": "I/O Queue Creation",
+      "description": "Create I/O CQ and I/O SQ Admin Commands",
+      "passed": true,
+      "details": "Created I/O CQ (opcode 0x05) and I/O SQ (opcode 0x01) with QID 1"
+    },
+    {
+      "id": "NVME-08",
+      "category": "PRP Builder",
+      "description": "PRP Entry and PRP List Allocation & Validation",
+      "passed": true,
+      "details": "Verified PRP1 single-page, PRP1/PRP2 two-page, and multi-page DMA-backed PRP list"
+    },
+    {
+      "id": "NVME-09",
+      "category": "Block Layer",
+      "description": "Block Device Registration ('nvme0n1')",
+      "passed": true,
+      "details": "Registered device nvme0n1 with BLOCK_DEV_NVME type and sector capacity"
+    },
+    {
+      "id": "NVME-10",
+      "category": "Read-Only Security",
+      "description": "Strict Read-Only Policy Enforcement (BLOCK_ERR_READONLY)",
+      "passed": true,
+      "details": "Block write operation strictly blocked and rejected with code BLOCK_ERR_READONLY (-5)"
+    },
+    {
+      "id": "NVME-11",
+      "category": "Bounds Checking",
+      "description": "Arithmetic Overflow and LBA Bounds Checking",
+      "passed": true,
+      "details": "Safely blocked out-of-bounds LBA read and returned BLOCK_ERR_BOUNDS (-2)"
+    },
+    {
+      "id": "NVME-12",
+      "category": "Hardware I/O",
+      "description": "Block Driver Read Verification",
+      "passed": true,
+      "details": "Successfully executed synchronous NVMe Read commands via I/O queue pair"
+    },
+    {
+      "id": "NVME-13",
+      "category": "GPT Discovery",
+      "description": "GPT Partition Table Discovery & CRC32 Validation",
+      "passed": true,
+      "details": "Parsed protective MBR, verified GPT header signature and CRC32, identified EXT2 partition"
+    },
+    {
+      "id": "NVME-14",
+      "category": "EXT2 Verification",
+      "description": "Persistent EXT2 Superblock Verification",
+      "passed": true,
+      "details": "Read superblock via NVMe driver and verified EXT2 magic 0xEF53 and partition geometry"
+    },
+    {
+      "id": "NVME-15",
+      "category": "Diagnostics",
+      "description": "Formatted NVMe Hardware Diagnostic Report",
+      "passed": true,
+      "details": "Printed formatted diagnostic banner with controller telemetry and security policy"
+    },
+    {
+      "id": "NVME-16",
+      "category": "Fallback",
+      "description": "Graceful Degradation When NVMe Controller Not Present",
+      "passed": true,
+      "details": "System cleanly detected absence of NVMe, bypassed storage registration, and completed boot"
+    }
+  ]
+}
