@@ -213,13 +213,14 @@ int pci64_enumerate(void) {
 
                 /* Decode Base Address Registers (BARs) in Read-Only Mode */
                 uint8_t max_bars = (dev->header_type == 0x01) ? 2 : 6;
-                uint8_t bar_idx = 0;
+                uint8_t valid_bars = 0;
 
-                for (uint8_t b = 0; b < max_bars && bar_idx < 6; b++) {
+                for (uint8_t b = 0; b < max_bars; b++) {
                     uint32_t bar_val = pci64_read_config_32(0, (uint8_t)bus, slot, func, 0x10 + (b * 4));
                     if (bar_val == 0) continue;
 
-                    pci64_bar_t* bar = &dev->bars[bar_idx++];
+                    pci64_bar_t* bar = &dev->bars[b];
+                    valid_bars++;
 
                     if (bar_val & 0x01) {
                         /* I/O Space BAR */
@@ -246,7 +247,7 @@ int pci64_enumerate(void) {
                         }
                     }
                 }
-                dev->bar_count = bar_idx;
+                dev->bar_count = valid_bars;
 
                 /* Decode PCI-to-PCI Bridge information */
                 if (dev->header_type == 0x01) {

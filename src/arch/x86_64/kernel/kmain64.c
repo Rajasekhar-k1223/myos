@@ -32,6 +32,7 @@
 #include "../drivers/usb/xhci64.h"
 #include "../drivers/usb/hid/hid64.h"
 #include "../drivers/nvme/nvme64.h"
+#include "../drivers/ahci/ahci64.h"
 #include "../input/input64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -403,6 +404,23 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
                        nvme_st->present ? "FOUND" : "NOT FOUND",
                        nvme_st->initialized ? "ONLINE" : "OFFLINE",
                        nvme_st->initialized ? 1 : 0);
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 5 PHASE 7: Native x86-64 AHCI SATA Storage Driver & GPT/EXT2 Integration
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 5 Phase 7: Native PCIe AHCI Driver \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 5 Phase 7: Native AHCI Storage ---\n");
+
+    /* Initialize and Test AHCI Storage Subsystem */
+    ahci64_init();
+    ahci64_test();
+    const ahci_controller_state_t* ahci_st = ahci64_get_state();
+    fbconsole64_printf("AHCI Controller: %s (%s, Disks: %u, Read-Only: YES)\n",
+                       ahci_st->present ? "FOUND" : "NOT FOUND",
+                       ahci_st->initialized ? "ONLINE" : "OFFLINE",
+                       (uint64_t)ahci_st->active_disk_count);
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1

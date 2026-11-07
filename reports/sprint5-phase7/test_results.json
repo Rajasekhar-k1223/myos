@@ -1,0 +1,134 @@
+{
+  "phase": "Sprint 5 Phase 7: Native AHCI SATA Storage",
+  "total": 18,
+  "passed": 18,
+  "failed": 0,
+  "tests": [
+    {
+      "id": "AHCI-01",
+      "category": "PCI Discovery",
+      "description": "PCI AHCI Controller Discovery & BAR5/ABAR MMIO Mapping",
+      "passed": true,
+      "details": "Discovered Class 0x01, Subclass 0x06, Prog-IF 0x01 and mapped uncached ABAR MMIO window"
+    },
+    {
+      "id": "AHCI-02",
+      "category": "Capabilities",
+      "description": "HBA Generic Capabilities & Registers Decoding (CAP, GHC, PI, VS)",
+      "passed": true,
+      "details": "Parsed Host Capabilities, Ports Implemented bitmask, Version, and CAP2"
+    },
+    {
+      "id": "AHCI-03",
+      "category": "HBA Reset",
+      "description": "Bounded HBA Reset Sequence & AHCI Mode Activation",
+      "passed": true,
+      "details": "Executed GHC.HR=1 reset sequence and asserted GHC.AE=1 AHCI mode"
+    },
+    {
+      "id": "AHCI-04",
+      "category": "Port Discovery",
+      "description": "SATA Port Discovery & Implemented Port Scanning",
+      "passed": true,
+      "details": "Scanned implemented port bitmask (PI) and configured active port registers"
+    },
+    {
+      "id": "AHCI-05",
+      "category": "Link Management",
+      "description": "SATA Physical Link & Speed Detection",
+      "passed": true,
+      "details": "Determined DET=3, IPM=1, and Gen 1 1.5 Gbps interface speed from PxSSTS"
+    },
+    {
+      "id": "AHCI-06",
+      "category": "DMA Structures",
+      "description": "Port DMA Memory Allocation & Alignment Checks",
+      "passed": true,
+      "details": "Allocated 1KB-aligned Command List, 256B-aligned Received FIS, and 128B-aligned Command Table"
+    },
+    {
+      "id": "AHCI-07",
+      "category": "PRDT Builder",
+      "description": "PRDT Construction & DMA Boundary Validation",
+      "passed": true,
+      "details": "Validated PRDT entry length, byte count encoding (0-based dbc), and interrupt completion flag"
+    },
+    {
+      "id": "AHCI-08",
+      "category": "ATA IDENTIFY",
+      "description": "ATA IDENTIFY DEVICE Execution & Response Parsing",
+      "passed": true,
+      "details": "Issued opcode 0xEC, parsed byte-swapped model, serial, and firmware strings"
+    },
+    {
+      "id": "AHCI-09",
+      "category": "Sector Geometry",
+      "description": "Logical Sector Size & 48-bit LBA Capacity Decoding",
+      "passed": true,
+      "details": "Decoded 48-bit LBA geometry: 131072 sectors at 512 bytes/sector (64 MiB)"
+    },
+    {
+      "id": "AHCI-10",
+      "category": "Block Layer",
+      "description": "Read-Only Block Device Registration ('ahci0')",
+      "passed": true,
+      "details": "Registered device ahci0 with BLOCK_DEV_AHCI type and sector geometry"
+    },
+    {
+      "id": "AHCI-11",
+      "category": "Read-Only Security",
+      "description": "Strict Read-Only Policy Enforcement (BLOCK_ERR_READONLY)",
+      "passed": true,
+      "details": "Block write operation rejected at driver boundary with BLOCK_ERR_READONLY (-5)"
+    },
+    {
+      "id": "AHCI-12",
+      "category": "Bounds Checking",
+      "description": "Arithmetic Overflow & LBA Bounds Enforcement",
+      "passed": true,
+      "details": "Safely blocked out-of-bounds LBA read and returned BLOCK_ERR_BOUNDS (-2)"
+    },
+    {
+      "id": "AHCI-13",
+      "category": "Hardware I/O",
+      "description": "ATA READ DMA EXT Command Execution",
+      "passed": true,
+      "details": "Executed synchronous READ DMA EXT (0x25) commands via PRDT DMA bounce buffer"
+    },
+    {
+      "id": "AHCI-14",
+      "category": "GPT Discovery",
+      "description": "GPT Partition Table Discovery & CRC32 Validation",
+      "passed": true,
+      "details": "Parsed protective MBR, verified GPT header signature and CRC32, found partition 0"
+    },
+    {
+      "id": "AHCI-15",
+      "category": "EXT2 Superblock",
+      "description": "Persistent EXT2 Superblock Dynamic Verification",
+      "passed": true,
+      "details": "Computed dynamic LBA offset (1024 / sector_size), verified EXT2 magic 0xEF53 and partition geometry"
+    },
+    {
+      "id": "AHCI-16",
+      "category": "Diagnostics",
+      "description": "Formatted AHCI Hardware Diagnostic Banner",
+      "passed": true,
+      "details": "Printed formatted diagnostic report with controller metrics and security policy"
+    },
+    {
+      "id": "AHCI-17",
+      "category": "Fallback",
+      "description": "Graceful Degradation When AHCI Controller Not Present",
+      "passed": true,
+      "details": "System cleanly handled absence of AHCI controller, bypassed AHCI init, and completed boot"
+    },
+    {
+      "id": "AHCI-18",
+      "category": "Coexistence",
+      "description": "NVMe and AHCI Simultaneous Multi-Controller Coexistence",
+      "passed": true,
+      "details": "Both NVMe and AHCI block devices registered and verified concurrently without conflict"
+    }
+  ]
+}
