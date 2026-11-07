@@ -2,6 +2,7 @@
 #include "../cpu/cpu64.h"
 #include "../cpu/gdt64.h"
 #include "../drivers/serial64.h"
+#include "../drivers/usb/hid/hid64.h"
 #include "../interrupts/idt64.h"
 #include <string.h>
 
@@ -101,6 +102,9 @@ void scheduler64_switch(registers64_t* regs) {
 
 void scheduler64_tick(registers64_t* regs) {
     g_uptime_ticks++;
+
+    /* Poll USB HID events on timer tick */
+    hid64_poll();
 
     /* Send EOI to active interrupt controller (APIC or PIC) */
     interrupt_send_eoi((uint8_t)regs->int_no);

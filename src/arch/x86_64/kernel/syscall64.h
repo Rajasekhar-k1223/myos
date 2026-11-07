@@ -33,6 +33,7 @@
 
 #include "../drivers/gfx64.h"
 #include "../drivers/ps2_64.h"
+#include "../input/input64.h"
 
 /* Stat structure shared with userspace */
 typedef struct {

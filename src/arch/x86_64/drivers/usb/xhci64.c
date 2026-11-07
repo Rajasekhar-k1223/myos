@@ -1,4 +1,5 @@
 #include "xhci64.h"
+#include "hid/hid64.h"
 #include "../../memory/dma64.h"
 #include "../../memory/vmm64.h"
 #include "../pci64.h"
@@ -175,6 +176,176 @@ static int xhci_send_command(xhci_trb_t* cmd, xhci_trb_t* out_evt) {
     /* Poll for completion event */
     int code = xhci_poll_event(TRB_TYPE_CMD_COMPLETION, out_evt, 10000);
     return code;
+}
+
+/* ─── Control Transfer on Endpoint 0 ─────────────────────────────────────── */
+int xhci64_control_transfer(uint8_t slot_id, uint8_t req_type, uint8_t request, uint16_t value, uint16_t index, uint16_t length, void* buffer, bool in_dir) {
+    if (slot_id == 0 || slot_id > XHCI_MAX_SLOTS) return -1;
+    xhci_slot_resources_t* s_res = &s_slots[slot_id];
+    if (!s_res->ep0_ring.virtual_address) return -2;
+
+    xhci_trb_t* ep0 = (xhci_trb_t*)s_res->ep0_ring.virtual_address;
+
+    /* Check remaining ring capacity; wrap with link TRB if near end */
+    if (s_res->ep0_enqueue_idx >= (RING_TRB_COUNT - 4)) {
+        ep0[RING_TRB_COUNT - 1].parameter = s_res->ep0_ring.physical_address;
+        ep0[RING_TRB_COUNT - 1].status    = 0;
+        ep0[RING_TRB_COUNT - 1].control   = (TRB_TYPE_LINK << 10) | (1 << 1) | s_res->ep0_cycle;
+        s_res->ep0_cycle ^= 1;
+        s_res->ep0_enqueue_idx = 0;
+    }
+
+    uint32_t idx = s_res->ep0_enqueue_idx;
+
+    /* Setup Stage TRB */
+    uint64_t setup_data = (uint64_t)req_type |
+                          ((uint64_t)request << 8) |
+                          ((uint64_t)value << 16) |
+                          ((uint64_t)index << 32) |
+                          ((uint64_t)length << 48);
+
+    uint8_t trt = (length == 0) ? 0 : (in_dir ? 3 : 2);
+    ep0[idx].parameter = setup_data;
+    ep0[idx].status    = 8;
+    ep0[idx].control   = (TRB_TYPE_SETUP_STAGE << 10) | ((uint32_t)trt << 6) | (1 << 6) | s_res->ep0_cycle;
+    idx++;
+
+    /* Data Stage TRB (if length > 0) */
+    if (length > 0) {
+        if (!in_dir && buffer) {
+            memcpy(s_res->data_buf.virtual_address, buffer, length);
+        }
+        ep0[idx].parameter = s_res->data_buf.physical_address;
+        ep0[idx].status    = length;
+        ep0[idx].control   = (TRB_TYPE_DATA_STAGE << 10) | (in_dir ? (1 << 16) : 0) | s_res->ep0_cycle;
+        idx++;
+    }
+
+    /* Status Stage TRB */
+    ep0[idx].parameter = 0;
+    ep0[idx].status    = 0;
+    ep0[idx].control   = (TRB_TYPE_STATUS_STAGE << 10) | (1 << 5) | (!in_dir ? (1 << 16) : 0) | s_res->ep0_cycle;
+    idx++;
+
+    s_res->ep0_enqueue_idx = idx;
+
+    memory_barrier();
+
+    /* Ring Doorbell for Slot_ID (Target 1 = EP0) */
+    xhci_write32(s_db_base, slot_id * 4, 1);
+
+    /* Poll Event Ring for Transfer Event */
+    xhci_trb_t evt_trb;
+    int xfer_res = xhci_poll_event(TRB_TYPE_XFER_EVENT, &evt_trb, 20000);
+    if (xfer_res == 1) {
+        if (in_dir && buffer && length > 0) {
+            memcpy(buffer, s_res->data_buf.virtual_address, length);
+        }
+        return 0;
+    }
+    return -3;
+}
+
+/* ─── Configure Endpoint ─────────────────────────────────────────────────── */
+int xhci64_configure_endpoint(uint8_t slot_id, uint8_t ep_addr, uint8_t ep_type, uint16_t max_packet_size, uint8_t interval, dma_buffer_t* ring_buf) {
+    if (slot_id == 0 || slot_id > XHCI_MAX_SLOTS || !ring_buf) return -1;
+    xhci_slot_resources_t* s_res = &s_slots[slot_id];
+    if (!s_res->input_ctx.virtual_address) return -2;
+
+    uint8_t ep_num = ep_addr & 0x0F;
+    bool is_in = (ep_addr & 0x80) != 0;
+    uint8_t dci = 2 * ep_num + (is_in ? 1 : 0);
+    if (dci < 2 || dci > 31) return -3;
+
+    uint32_t* in_ctx = (uint32_t*)s_res->input_ctx.virtual_address;
+    in_ctx[0] = 0; /* Drop Flags */
+    in_ctx[1] = (1 << 0) | (1 << dci); /* Add Flags: Slot Context (bit 0) and Endpoint DCI */
+
+    /* Update Slot Context Context Entries */
+    uint32_t cur_entries = (in_ctx[8] >> 27) & 0x1F;
+    if (cur_entries < dci) {
+        in_ctx[8] = (in_ctx[8] & ~0xF8000000U) | ((uint32_t)dci << 27);
+    }
+
+    /* Configure Endpoint Context DCI at offset 32 * (dci + 1) */
+    uint32_t ep_idx = 8 * (dci + 1);
+    in_ctx[ep_idx + 0] = ((uint32_t)interval << 16);
+    in_ctx[ep_idx + 1] = (3 << 1) | ((uint32_t)ep_type << 3) | ((uint32_t)max_packet_size << 16); /* CErr=3 */
+    in_ctx[ep_idx + 2] = (uint32_t)(ring_buf->physical_address | 1); /* DCS = 1 */
+    in_ctx[ep_idx + 3] = (uint32_t)(ring_buf->physical_address >> 32);
+    in_ctx[ep_idx + 4] = 8; /* Average TRB Length */
+
+    memory_barrier();
+
+    xhci_trb_t cmd_trb;
+    memset(&cmd_trb, 0, sizeof(cmd_trb));
+    cmd_trb.parameter = s_res->input_ctx.physical_address;
+    cmd_trb.control   = (TRB_TYPE_CONFIG_EP << 10) | ((uint32_t)slot_id << 24);
+
+    xhci_trb_t evt_trb;
+    int cmd_res = xhci_send_command(&cmd_trb, &evt_trb);
+    return (cmd_res == 1) ? 0 : -4;
+}
+
+/* ─── Submit Transfer on Endpoint Transfer Ring ──────────────────────────── */
+int xhci64_submit_transfer(uint8_t slot_id, uint8_t dci, dma_buffer_t* ring_buf, uint32_t* ring_idx, uint8_t* cycle_state, dma_buffer_t* data_buf, uint16_t length) {
+    if (!ring_buf || !ring_idx || !cycle_state || !data_buf) return -1;
+
+    xhci_trb_t* ring = (xhci_trb_t*)ring_buf->virtual_address;
+    uint32_t idx = *ring_idx;
+
+    ring[idx].parameter = data_buf->physical_address;
+    ring[idx].status    = length;
+    ring[idx].control   = (TRB_TYPE_NORMAL << 10) | (1 << 5) | (1 << 2) | *cycle_state; /* IOC=1, ISP=1 */
+
+    idx++;
+    if (idx >= (RING_TRB_COUNT - 1)) {
+        /* Link TRB */
+        ring[RING_TRB_COUNT - 1].parameter = ring_buf->physical_address;
+        ring[RING_TRB_COUNT - 1].status    = 0;
+        ring[RING_TRB_COUNT - 1].control   = (TRB_TYPE_LINK << 10) | (1 << 1) | *cycle_state;
+        *cycle_state ^= 1;
+        idx = 0;
+    }
+    *ring_idx = idx;
+
+    memory_barrier();
+
+    /* Ring Doorbell for slot_id with target DCI */
+    xhci_write32(s_db_base, slot_id * 4, dci);
+    return 0;
+}
+
+/* ─── Non-Blocking Event Check ───────────────────────────────────────────── */
+bool xhci64_check_event(xhci_trb_t* out_evt) {
+    if (!s_evt_ring_buf.virtual_address) return false;
+
+    xhci_trb_t* evt_ring = (xhci_trb_t*)s_evt_ring_buf.virtual_address;
+    volatile xhci_trb_t* trb = &evt_ring[s_evt_dequeue_idx];
+
+    if ((trb->control & 1) != s_evt_cycle) {
+        return false; /* No event ready */
+    }
+
+    uint8_t type = (uint8_t)((trb->control >> 10) & 0x3F);
+    if (type == TRB_TYPE_CMD_COMPLETION) s_xhci.commands_completed++;
+    else if (type == TRB_TYPE_PORT_CHANGE) s_xhci.port_events++;
+    else if (type == TRB_TYPE_XFER_EVENT) s_xhci.transfer_events++;
+
+    if (out_evt) {
+        *out_evt = *trb;
+    }
+
+    s_evt_dequeue_idx++;
+    if (s_evt_dequeue_idx >= RING_TRB_COUNT) {
+        s_evt_dequeue_idx = 0;
+        s_evt_cycle ^= 1;
+    }
+
+    uint64_t erdp_val = s_evt_ring_buf.physical_address + (s_evt_dequeue_idx * sizeof(xhci_trb_t));
+    xhci_write64(s_rt_base, XHCI_RT_ERDP, erdp_val | (1ULL << 3));
+
+    return true;
 }
 
 /* ─── Initialize xHCI Controller ─────────────────────────────────────────── */
@@ -458,48 +629,29 @@ int xhci64_init(void) {
                     serial64_printf("[XHCI] Address Device SUCCESS on Slot %d\n", slot_id);
 
                     /* Step D: Request 18-byte Device Descriptor via Control Transfer */
-                    /* Setup Stage TRB: Standard GET_DESCRIPTOR (Device, index 0, length 18) */
-                    xhci_trb_t* ep0 = &ep0_ring[0];
-                    ep0[0].parameter = 0x0012000001000680ULL; /* bmRequestType=0x80, bRequest=0x06, wValue=0x0100, wIndex=0, wLength=18 */
-                    ep0[0].status    = 8;                     /* Length=8 */
-                    ep0[0].control   = (TRB_TYPE_SETUP_STAGE << 10) | (3 << 6) | (1 << 6) | (1 << 0); /* TRT=3 (In Data), IDT=1, C=1 */
-
-                    /* Data Stage TRB */
-                    ep0[1].parameter = s_res->data_buf.physical_address;
-                    ep0[1].status    = 18;                    /* 18 bytes expected */
-                    ep0[1].control   = (TRB_TYPE_DATA_STAGE << 10) | (1 << 16) | (1 << 0); /* Dir=1 (IN), C=1 */
-
-                    /* Status Stage TRB */
-                    ep0[2].parameter = 0;
-                    ep0[2].status    = 0;
-                    ep0[2].control   = (TRB_TYPE_STATUS_STAGE << 10) | (1 << 5) | (1 << 0); /* IOC=1, Dir=0 (OUT), C=1 */
-
-                    memory_barrier();
-
-                    /* Ring Doorbell for Slot_ID (Target 1 = EP0) */
-                    xhci_write32(s_db_base, slot_id * 4, 1);
-
-                    /* Poll Event Ring for Transfer Event */
-                    int xfer_res = xhci_poll_event(TRB_TYPE_XFER_EVENT, &evt_trb, 10000);
-                    if (xfer_res == 1) {
-                        usb_device_descriptor_t* desc = (usb_device_descriptor_t*)s_res->data_buf.virtual_address;
+                    usb_device_descriptor_t desc;
+                    int xfer_res = xhci64_control_transfer(slot_id, 0x80, 0x06, 0x0100, 0, 18, &desc, true);
+                    if (xfer_res == 0) {
                         serial64_printf("[USB] Enumerated Device: Vendor=0x%x, Product=0x%x, Class=0x%x (Sub=0x%x, Proto=0x%x, Pkts=%d)\n",
-                                        desc->idVendor, desc->idProduct, desc->bDeviceClass,
-                                        desc->bDeviceSubClass, desc->bDeviceProtocol, desc->bMaxPacketSize0);
+                                        desc.idVendor, desc.idProduct, desc.bDeviceClass,
+                                        desc.bDeviceSubClass, desc.bDeviceProtocol, desc.bMaxPacketSize0);
 
                         if (s_xhci.devices_enumerated < XHCI_MAX_DEVICES) {
                             xhci_device_info_t* dev = &s_xhci.devices[s_xhci.devices_enumerated++];
                             dev->slot_id         = slot_id;
                             dev->port_num        = (uint8_t)p;
                             dev->speed           = speed;
-                            dev->vendor_id       = desc->idVendor;
-                            dev->product_id      = desc->idProduct;
-                            dev->device_class    = desc->bDeviceClass;
-                            dev->subclass        = desc->bDeviceSubClass;
-                            dev->protocol        = desc->bDeviceProtocol;
-                            dev->max_packet_size = desc->bMaxPacketSize0;
+                            dev->vendor_id       = desc.idVendor;
+                            dev->product_id      = desc.idProduct;
+                            dev->device_class    = desc.bDeviceClass;
+                            dev->subclass        = desc.bDeviceSubClass;
+                            dev->protocol        = desc.bDeviceProtocol;
+                            dev->max_packet_size = desc.bMaxPacketSize0;
                             dev->enumerated      = true;
                         }
+
+                        /* Step E: Probe and Attach HID Drivers */
+                        hid64_attach_device(slot_id, (uint8_t)p);
                     } else {
                         serial64_printf("[XHCI] WARN: Transfer Event error on Slot %d (Code: %d)\n", slot_id, xfer_res);
                         s_xhci.failed_devices++;

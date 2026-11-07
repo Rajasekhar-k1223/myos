@@ -616,7 +616,10 @@ void syscall64_handler(registers64_t* regs) {
             }
 
             elsea_input_event_t kev;
-            bool got = ps2_64_pop_event(&kev);
+            bool got = input64_pop_legacy(&kev);
+            if (!got) {
+                got = ps2_64_pop_event(&kev);
+            }
             if (!got) {
                 regs->rax = 0;
                 break;

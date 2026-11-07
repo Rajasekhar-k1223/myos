@@ -30,6 +30,8 @@
 #include "../interrupts/apic_timer64.h"
 #include "../memory/dma64.h"
 #include "../drivers/usb/xhci64.h"
+#include "../drivers/usb/hid/hid64.h"
+#include "../input/input64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 1. Low-level Serial Initialization */
@@ -305,17 +307,39 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     dma64_init();
     dma64_test();
 
-    /* 2. Initialize and Test USB xHCI Host Controller */
+    /* 2. Initialize Unified Input and USB HID Subsystems */
+    input64_init(boot_info->fb_width, boot_info->fb_height);
+    hid64_init();
+
+    /* 3. Initialize and Test USB xHCI Host Controller */
     xhci64_init();
     xhci64_test();
 
-    /* 3. Output Formatted USB Diagnostic Report */
+    /* 4. Output Formatted USB Diagnostic Report */
     xhci64_print_diagnostics();
     const xhci_status_t* xhci_st = xhci64_get_status();
     fbconsole64_printf("USB Controller: %s (xHCI %s, Ports: %d, Devices: %d)\n",
                        xhci_st->running ? "PASS" : "PARTIAL",
                        xhci_st->running ? "Running" : "Halted",
                        xhci_st->total_ports, xhci_st->devices_enumerated);
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 5 PHASE 5: USB HID Keyboard, Mouse & Desktop Input Integration
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 5 Phase 5: USB HID Input Subsystem \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 5 Phase 5: USB HID Input Subsystem ---\n");
+
+    /* Run HID and Parser Verification Suites */
+    hid64_test();
+
+    /* Output Formatted USB HID Subsystem Diagnostic Report */
+    hid64_print_diagnostics();
+    const hid_inventory_t* hid_inv = hid64_get_inventory();
+    fbconsole64_printf("USB HID: %s (Keyboards: %d, Mice: %d)\n",
+                       hid_inv->total_devices > 0 ? "PASS" : "PARTIAL",
+                       hid_inv->keyboards, hid_inv->mice);
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 3: 64-Bit VFS, Initrd, EXT2 & Persistent Root

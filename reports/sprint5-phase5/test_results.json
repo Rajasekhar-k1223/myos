@@ -1,0 +1,147 @@
+{
+  "timestamp": "2026-11-07T05:20:40Z",
+  "passed": 20,
+  "total": 20,
+  "results": [
+    {
+      "id": "HID-01",
+      "category": "Unified Input",
+      "description": "Native Input Subsystem Initialization & Queue Validation",
+      "passed": true,
+      "details": "Initialized 256-entry bounded event queue with screen geometry clamping"
+    },
+    {
+      "id": "HID-02",
+      "category": "HID Parser",
+      "description": "Bounded Parser: Boot Keyboard Report Descriptor",
+      "passed": true,
+      "details": "Successfully parsed Usage Page 0x01, Keyboard Usage 0x06, collection nesting depth 1"
+    },
+    {
+      "id": "HID-03",
+      "category": "HID Parser",
+      "description": "Bounded Parser: Boot Mouse Report Descriptor with X/Y/Wheel",
+      "passed": true,
+      "details": "Decoded Usage Page 0x01, Mouse Usage 0x02, Pointer Usage 0x01, X, Y, and Wheel Usages"
+    },
+    {
+      "id": "HID-04",
+      "category": "HID Parser",
+      "description": "Bounded Parser: Rejection of Excessive Nesting Depth (>8)",
+      "passed": true,
+      "details": "Parser safely aborted and returned -4 when collection nesting exceeded 8 levels"
+    },
+    {
+      "id": "HID-05",
+      "category": "HID Parser",
+      "description": "Bounded Parser: Rejection of Truncated & Unclosed Descriptors",
+      "passed": true,
+      "details": "Safely handled malformed bounds: rejected truncated item (-3) and unclosed collection (-6)"
+    },
+    {
+      "id": "KBD-01",
+      "category": "USB Keyboard",
+      "description": "USB HID Keyboard Detection & Enumeration",
+      "passed": true,
+      "details": "Identified HID Class 0x03, Protocol 1 (Keyboard), mapped Interrupt IN EP 0x81 to DCI 3"
+    },
+    {
+      "id": "KBD-02",
+      "category": "USB Keyboard",
+      "description": "Boot Keyboard Protocol Configuration (SET_PROTOCOL)",
+      "passed": true,
+      "details": "Negotiated Boot Protocol (SET_PROTOCOL wValue=0) and configured transfer ring"
+    },
+    {
+      "id": "KBD-03",
+      "category": "USB Keyboard",
+      "description": "US Layout Keycode Translation (Unshifted, Shifted, Numbers)",
+      "passed": true,
+      "details": "Accurately translated lowercase letters, numbers, punctuation, and shifted symbols"
+    },
+    {
+      "id": "KBD-04",
+      "category": "USB Keyboard",
+      "description": "Modifier Transitions & Caps Lock State Toggle",
+      "passed": true,
+      "details": "Handled Caps Lock XOR Shift letter capitalization with numbers unaffected"
+    },
+    {
+      "id": "KBD-05",
+      "category": "USB Keyboard",
+      "description": "Key Press & Release Report Delta Processing",
+      "passed": true,
+      "details": "Detected key state transitions, suppressed duplicates, and pushed press/release events"
+    },
+    {
+      "id": "KBD-06",
+      "category": "USB Keyboard",
+      "description": "Malformed / Truncated Keyboard Report Rejection",
+      "passed": true,
+      "details": "Safely rejected reports under 8 bytes without buffer overread or driver crash"
+    },
+    {
+      "id": "MOUSE-01",
+      "category": "USB Mouse",
+      "description": "USB HID Mouse Detection & Enumeration",
+      "passed": true,
+      "details": "Identified HID Class 0x03, Protocol 2 (Mouse), mapped Interrupt IN EP 0x81 to DCI 3"
+    },
+    {
+      "id": "MOUSE-02",
+      "category": "USB Mouse",
+      "description": "Boot Mouse Relative Movement Processing (dx, dy)",
+      "passed": true,
+      "details": "Decoded signed 8-bit relative displacements and updated bounded pointer position"
+    },
+    {
+      "id": "MOUSE-03",
+      "category": "USB Mouse",
+      "description": "Mouse Button Transitions (Left, Right, Middle)",
+      "passed": true,
+      "details": "Detected button mask changes and generated down/up events"
+    },
+    {
+      "id": "MOUSE-04",
+      "category": "USB Mouse",
+      "description": "Vertical Wheel Scrolling Report Processing",
+      "passed": true,
+      "details": "Decoded wheel displacement and generated MOUSE_WHEEL event"
+    },
+    {
+      "id": "MOUSE-05",
+      "category": "USB Mouse",
+      "description": "Malformed / Truncated Mouse Report Rejection",
+      "passed": true,
+      "details": "Safely rejected reports under 3 bytes without buffer overread"
+    },
+    {
+      "id": "SYS-01",
+      "category": "System Stability",
+      "description": "Unified Kernel Input Event Queue Delivery",
+      "passed": true,
+      "details": "Processed all synthetic and hardware input events through bounded queue without drop"
+    },
+    {
+      "id": "SYS-02",
+      "category": "Desktop Integration",
+      "description": "Desktop Input Integration & Window Manager Active",
+      "passed": true,
+      "details": "Ring 3 desktop and window manager successfully retrieved input events via sys_get_event"
+    },
+    {
+      "id": "DIAG-01",
+      "category": "Diagnostics",
+      "description": "Standard USB HID Diagnostic Report Banner",
+      "passed": true,
+      "details": "Full formatted diagnostic banner output with PASS status"
+    },
+    {
+      "id": "REGR-01",
+      "category": "Regression",
+      "description": "Legacy BIOS Multiboot2 Build Invariance",
+      "passed": true,
+      "details": "32-bit BIOS kernel (elsea.bin) compiled cleanly"
+    }
+  ]
+}

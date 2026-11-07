@@ -5,9 +5,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "../../memory/dma64.h"
+
 #define XHCI_MAX_PORTS    32
 #define XHCI_MAX_SLOTS    32
 #define XHCI_MAX_DEVICES  16
+#define XHCI_RING_TRB_COUNT 64
 
 /* Capability Registers */
 #define XHCI_CAP_CAPLENGTH     0x00
@@ -201,6 +204,11 @@ bool xhci64_is_active(void);
 const xhci_status_t* xhci64_get_status(void);
 void xhci64_print_diagnostics(void);
 void xhci64_test(void);
+
+int  xhci64_control_transfer(uint8_t slot_id, uint8_t req_type, uint8_t request, uint16_t value, uint16_t index, uint16_t length, void* buffer, bool in_dir);
+int  xhci64_configure_endpoint(uint8_t slot_id, uint8_t ep_addr, uint8_t ep_type, uint16_t max_packet_size, uint8_t interval, dma_buffer_t* ring_buf);
+int  xhci64_submit_transfer(uint8_t slot_id, uint8_t dci, dma_buffer_t* ring_buf, uint32_t* ring_idx, uint8_t* cycle_state, dma_buffer_t* data_buf, uint16_t length);
+bool xhci64_check_event(xhci_trb_t* out_evt);
 
 #endif /* ELSEA_X86_64_XHCI64_H */
 

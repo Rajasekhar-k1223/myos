@@ -224,7 +224,12 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/memory/vmm64.c \
                   src/arch/x86_64/memory/heap64.c \
                   src/arch/x86_64/memory/dma64.c \
+                  src/arch/x86_64/input/input64.c \
                   src/arch/x86_64/drivers/usb/xhci64.c \
+                  src/arch/x86_64/drivers/usb/hid/hid_parser.c \
+                  src/arch/x86_64/drivers/usb/hid/keyboard64.c \
+                  src/arch/x86_64/drivers/usb/hid/mouse64.c \
+                  src/arch/x86_64/drivers/usb/hid/hid64.c \
                   src/arch/x86_64/storage/storage_ata64.c \
                   src/arch/x86_64/storage/partition64.c \
                   src/shared/block/block_device.c \

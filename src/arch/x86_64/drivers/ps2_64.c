@@ -1,4 +1,5 @@
 #include "ps2_64.h"
+#include "../input/input64.h"
 #include "../cpu/cpu64.h"
 #include "../interrupts/apic64.h"
 #include "serial64.h"
@@ -53,6 +54,35 @@ void ps2_64_push_event(const elsea_input_event_t* ev) {
     if (next != s_event_tail) {
         s_event_queue[s_event_head] = *ev;
         s_event_head = next;
+    }
+
+    /* Also forward into unified input64 subsystem */
+    input_event_t iev = {0};
+    iev.timestamp = 0;
+    iev.device_id = 0;
+    if (ev->type == EVENT_TYPE_KEY_DOWN) {
+        iev.type = INPUT_EVENT_KEY_DOWN;
+        iev.code = ev->param1 ? ev->param1 : (int32_t)ev->code;
+        iev.value_x = (int32_t)ev->code;
+        iev.value_y = ev->param1;
+    } else if (ev->type == EVENT_TYPE_KEY_UP) {
+        iev.type = INPUT_EVENT_KEY_UP;
+        iev.code = ev->param1 ? ev->param1 : (int32_t)ev->code;
+        iev.value_x = (int32_t)ev->code;
+        iev.value_y = ev->param1;
+    } else if (ev->type == EVENT_TYPE_MOUSE_MOVE) {
+        iev.type = INPUT_EVENT_MOUSE_MOVE;
+        iev.code = (int32_t)ev->code;
+        iev.value_x = ev->param1;
+        iev.value_y = ev->param2;
+    } else if (ev->type == EVENT_TYPE_MOUSE_BUTTON) {
+        iev.type = INPUT_EVENT_MOUSE_BUTTON_DOWN;
+        iev.code = (int32_t)ev->code;
+        iev.value_x = ev->param1;
+        iev.value_y = ev->param2;
+    }
+    if (iev.type != 0) {
+        input64_push_event(&iev);
     }
 }
 
