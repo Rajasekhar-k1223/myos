@@ -90,3 +90,4 @@ In automated validation on the native UEFI kernel (`test_sprint5_phase3_apic.py`
 
 ---
 *End of Report 02.*
+

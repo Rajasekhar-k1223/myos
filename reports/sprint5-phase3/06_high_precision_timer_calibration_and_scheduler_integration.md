@@ -98,3 +98,4 @@ In automated validation:
 
 ---
 *End of Report 06.*
+

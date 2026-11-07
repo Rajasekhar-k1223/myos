@@ -76,3 +76,4 @@ In automated tests:
 
 ---
 *End of Report 07.*
+
