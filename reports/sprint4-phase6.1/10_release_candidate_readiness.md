@@ -24,3 +24,4 @@ Following the comprehensive clean-room verification and integrity audit, **ELSEA
 > [!IMPORTANT]
 > **QEMU-CERTIFIED RELEASE CANDIDATE – PHYSICAL HARDWARE VALIDATION PENDING.**
 > Virtualization, cryptographic integrity, storage persistence, and clean-room reproducibility are 100% verified. Bare-metal hardware validation must follow the offline USB procedure documented in `08_physical_usb_safety_procedure.md`. No physical hardware was touched during this audit.
+

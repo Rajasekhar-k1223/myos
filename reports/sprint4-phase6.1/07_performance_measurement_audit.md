@@ -42,3 +42,4 @@ Measurements were conducted using UNIX serial domain socket timestamping across 
    LVGL memory initialization, font loading, building 5 windows, and presenting the first frame takes **~102 ms**.
 5. **Conclusion**:
    The operating system kernel and desktop initialization latency is **~1.4 seconds** once firmware hands off control.
+

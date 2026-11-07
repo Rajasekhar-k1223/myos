@@ -52,3 +52,4 @@ Exit code: 0
   - `desktop64.elf` (LVGL v8.3.11 graphical compositor)
   - `test_gfx_sec64.elf` (Ring 3 security audit suite)
   - `init.elf` (32-bit legacy fallback)
+

@@ -59,3 +59,4 @@ qemu-system-i386 -cdrom release/elsea-os-2.0.0-rc1/elseaos-2.0.0-rc1-i386-bios.i
 - Core 32-bit subsystems initialized: GDT, IDT (PIC remapped 0x20..0x2F), PIT 100 Hz, PS/2 Keyboard/Mouse.
 - Memory Subsystem: PMM detected frames, 2-level paging active, GOP FB @ `0xFD000000`.
 - Result: **CLEAN BOOT VERIFIED**.
+

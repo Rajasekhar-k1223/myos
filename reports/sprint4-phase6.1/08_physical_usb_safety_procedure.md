@@ -79,3 +79,4 @@ Type 'CONFIRM /dev/sdX' to proceed:
 1. Power on and enter BIOS Setup.
 2. Set Boot Mode to **Legacy / CSM**.
 3. Select USB-HDD or the specific USB flash drive model.
+

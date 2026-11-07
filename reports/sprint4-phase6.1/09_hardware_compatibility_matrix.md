@@ -31,3 +31,4 @@ ELSEA OS 2.0.0-rc1 is ready for preliminary bare-metal UEFI boot testing using r
 1. UEFI boot enabled, Secure Boot disabled.
 2. Legacy USB Support enabled (for keyboard/mouse).
 3. Primary SATA controller in IDE/Compatibility mode, or running directly from USB flash storage.
+

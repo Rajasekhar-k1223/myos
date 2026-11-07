@@ -38,3 +38,4 @@ If an operator deployed `elsea32.bin` into `/boot/` on an installed system or cu
 1. **Authoritative Filename**: `elsea.bin` is established as the canonical filename matching the build system (`Makefile` target `elsea.bin:`), linker configuration (`src/linker.ld`), and GRUB specification (`/boot/elsea.bin`).
 2. **Release Package Alignment**: Both `elsea.bin` and `elsea32.bin` are provided in the release directory as bitwise identical files (`cmp` returns 0, identical SHA256 `ec96358556...`).
 3. **Manifest Alignment**: Both filenames are registered in `SHA256SUMS.txt`.
+

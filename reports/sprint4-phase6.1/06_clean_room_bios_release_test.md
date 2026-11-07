@@ -27,3 +27,4 @@ This report documents the clean-room testing of the official Legacy BIOS release
 
 ## 4. Regression Audit Result
 The Legacy BIOS release artifact operates completely autonomously with zero dependencies on 64-bit binaries or host configuration.
+
