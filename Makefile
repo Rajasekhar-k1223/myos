@@ -366,8 +366,9 @@ release: build-all
 	cp kernel64.elf release/elsea-os-2.0.0-rc1/kernel64.elf
 	cp src/uefi/BOOTX64.EFI release/elsea-os-2.0.0-rc1/BOOTX64.EFI
 	cp initrd64.tar release/elsea-os-2.0.0-rc1/initrd64.tar
+	cp elsea.bin release/elsea-os-2.0.0-rc1/elsea.bin
 	cp elsea.bin release/elsea-os-2.0.0-rc1/elsea32.bin
-	(cd release/elsea-os-2.0.0-rc1 && sha256sum * > SHA256SUMS.txt)
+	(cd release/elsea-os-2.0.0-rc1 && sha256sum elseaos-2.0.0-rc1-x86_64-uefi.img elseaos-2.0.0-rc1-i386-bios.iso BOOTX64.EFI kernel64.bin kernel64.elf initrd64.tar elsea.bin elsea32.bin > SHA256SUMS.txt)
 	@echo "ELSEA OS 2.0.0-rc1 Release Candidate Package Generated in release/elsea-os-2.0.0-rc1/"
 
 bios-test: disk.img
