@@ -1,15 +1,6 @@
 #include "serial64.h"
+#include "../cpu/cpu64.h"
 #include <stdarg.h>
-
-static inline void outb(uint16_t port, uint8_t val) {
-    __asm__ volatile ("outb %0, %1" : : "a"(val), "Nd"(port));
-}
-
-static inline uint8_t inb(uint16_t port) {
-    uint8_t ret;
-    __asm__ volatile ("inb %1, %0" : "=a"(ret) : "Nd"(port));
-    return ret;
-}
 
 void serial64_init(void) {
     outb(COM1_PORT + 1, 0x00);    /* Disable interrupts */
@@ -39,6 +30,20 @@ void serial64_print_hex(uint64_t val) {
     serial64_print("0x");
     for (int i = 60; i >= 0; i -= 4) {
         serial64_putc(hex_chars[(val >> i) & 0xF]);
+    }
+}
+
+void serial64_print_hex_byte(uint8_t val) {
+    const char hex_chars[] = "0123456789abcdef";
+    serial64_putc(hex_chars[(val >> 4) & 0xF]);
+    serial64_putc(hex_chars[val & 0xF]);
+}
+
+void serial64_print_mac(const uint8_t mac[6]) {
+    if (!mac) return;
+    for (int i = 0; i < 6; i++) {
+        serial64_print_hex_byte(mac[i]);
+        if (i < 5) serial64_putc(':');
     }
 }
 
@@ -73,6 +78,15 @@ void serial64_printf(const char* fmt, ...) {
             } else if (*fmt == 'x' || *fmt == 'p') {
                 uint64_t v = va_arg(args, uint64_t);
                 serial64_print_hex(v);
+            } else if (*fmt == '0' && *(fmt + 1) == '2' && *(fmt + 2) == 'x') {
+                fmt += 2;
+                uint8_t b = (uint8_t)va_arg(args, unsigned int);
+                serial64_print_hex_byte(b);
+            } else if (*fmt == '0' && *(fmt + 1) == '4' && *(fmt + 2) == 'x') {
+                fmt += 2;
+                uint16_t w = (uint16_t)va_arg(args, unsigned int);
+                serial64_print_hex_byte((uint8_t)(w >> 8));
+                serial64_print_hex_byte((uint8_t)(w & 0xFF));
             } else if (*fmt == 'c') {
                 char c = (char)va_arg(args, int);
                 serial64_putc(c);
@@ -87,4 +101,3 @@ void serial64_printf(const char* fmt, ...) {
     }
     va_end(args);
 }
-

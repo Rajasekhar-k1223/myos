@@ -4,6 +4,8 @@
 #include "../drivers/serial64.h"
 #include "../drivers/usb/hid/hid64.h"
 #include "../interrupts/idt64.h"
+#include "deferred_work64.h"
+#include "../net/net_device.h"
 #include <string.h>
 
 static volatile uint64_t g_uptime_ticks = 0;
@@ -105,6 +107,15 @@ void scheduler64_tick(registers64_t* regs) {
 
     /* Poll USB HID events on timer tick */
     hid64_poll();
+
+    /* Process bounded bottom-half deferred work */
+    deferred_work_poll(8);
+
+    /* Poll network device */
+    net_device_t* default_net = net_device_get_default();
+    if (default_net && default_net->ops.poll_rx) {
+        default_net->ops.poll_rx(default_net);
+    }
 
     /* Send EOI to active interrupt controller (APIC or PIC) */
     interrupt_send_eoi((uint8_t)regs->int_no);

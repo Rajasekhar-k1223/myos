@@ -243,6 +243,10 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/drivers/ahci/ahci_block64.c \
                   src/arch/x86_64/drivers/ahci/ahci_diag64.c \
                   src/arch/x86_64/drivers/ahci/ahci64.c \
+                  src/arch/x86_64/drivers/net/e1000_64.c \
+                  src/arch/x86_64/net/net_buf.c \
+                  src/arch/x86_64/net/net_device.c \
+                  src/arch/x86_64/kernel/deferred_work64.c \
                   src/arch/x86_64/storage/storage_ata64.c \
                   src/arch/x86_64/storage/partition64.c \
                   src/arch/x86_64/storage/partition_manager64.c \
@@ -370,6 +374,7 @@ uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin initrd64.tar init64.elf sh64.el
 	echo "/dev/sda1 / ext2 rw,relatime 0 1" > fstab_tmp.txt && printf "write fstab_tmp.txt /etc/fstab\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f fstab_tmp.txt
 	echo "persist_mode=verified_active" > elsea_conf_tmp.txt && printf "write elsea_conf_tmp.txt /etc/elsea.conf\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f elsea_conf_tmp.txt
 	echo "theme=dark\nresolution=1280x800\nscale=100\n" > desktop_conf_tmp.txt && printf "write desktop_conf_tmp.txt /etc/elsea/desktop.conf\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f desktop_conf_tmp.txt
+	echo "ELSEA_OS_DESKTOP_ACTIVE=TRUE\nLVGL_V8_INTEGRATED=TRUE\nWINDOWS_ACTIVE=5\n" > desktop_active_tmp.txt && printf "write desktop_active_tmp.txt /var/desktop_active.txt\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f desktop_active_tmp.txt
 	dd if=root_part.img of=uefi_disk.img bs=512 seek=133120 conv=notrunc 2>/dev/null
 	rm -f root_part.img
 

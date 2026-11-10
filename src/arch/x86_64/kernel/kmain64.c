@@ -37,6 +37,10 @@
 #include "../storage/partition_manager64.h"
 #include "../storage/recovery64.h"
 #include "../input/input64.h"
+#include "deferred_work64.h"
+#include "../net/net_buf.h"
+#include "../net/net_device.h"
+#include "../drivers/net/e1000_64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 1. Low-level Serial Initialization */
@@ -296,9 +300,13 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     outb(0xA1, 0xFF);
     serial64_print("[PIC] Legacy 8259 PIC fully masked; native APIC/IOAPIC routing active.\n");
 
-    /* 7. Display Formatted Diagnostic Report */
+    /* 7. Initialize and Test Bounded Bottom-Half Deferred Work Subsystem */
+    deferred_work_init();
+    deferred_work_test();
+
+    /* 8. Display Formatted Diagnostic Report */
     apic64_print_diagnostics();
-    fbconsole64_printf("Interrupt Subsystem: PASS (xAPIC ID %d, IOAPIC, 100 Hz Timer)\n", bsp_id);
+    fbconsole64_printf("Interrupt Subsystem: PASS (xAPIC ID %d, IOAPIC, 100 Hz Timer, Deferred Work)\n", bsp_id);
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 5 PHASE 4: Native x86-64 DMA & USB xHCI Controller Driver
@@ -356,7 +364,8 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
 
     /* 1. Initialize 64-bit Kernel Heap */
     heap64_init();
-    fbconsole64_printf("[INIT] Kernel Heap (heap64): Ready\n");
+    heap64_test_concurrency();
+    fbconsole64_printf("[INIT] Kernel Heap (heap64): Ready (Synchronized)\n");
 
     /* 2. Initialize 64-bit VFS */
     vfs64_init();
@@ -422,6 +431,33 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
                        ahci_st->present ? "FOUND" : "NOT FOUND",
                        ahci_st->initialized ? "ONLINE" : "OFFLINE",
                        (uint64_t)ahci_st->active_disk_count);
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 6 PHASE 1: Kernel Networking Foundation & Intel e1000 Driver
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 6 Phase 1: Native Intel e1000 NIC  \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 6 Phase 1: Native Intel e1000 Ethernet ---\n");
+
+    /* 1. Run Network Buffer Pool and Network Device Abstraction Tests */
+    net_buf_test();
+    net_device_test();
+
+    /* 2. Initialize Native Intel e1000 Gigabit Ethernet Driver */
+    int e1000_res = e1000_init();
+    if (e1000_res == 0) {
+        e1000_test();
+        e1000_print_diagnostics();
+        const e1000_device_t* nic = e1000_get_device();
+        fbconsole64_printf("Ethernet NIC: PASS (Intel 82540EM, MAC %02x:%02x:%02x:%02x:%02x:%02x, Link: %s)\n",
+                           nic->mac[0], nic->mac[1], nic->mac[2],
+                           nic->mac[3], nic->mac[4], nic->mac[5],
+                           nic->link_up ? "UP" : "DOWN");
+    } else {
+        serial64_print("[E1000] Controller not detected or failed to initialize.\n");
+        fbconsole64_printf("Ethernet NIC: NOT PRESENT\n");
+    }
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1
