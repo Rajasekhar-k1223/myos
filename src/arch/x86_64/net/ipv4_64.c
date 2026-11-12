@@ -4,6 +4,7 @@
 #include "netif64.h"
 #include "icmp64.h"
 #include "udp64.h"
+#include "tcp64.h"
 #include "net_endian64.h"
 #include "../cpu/spinlock64.h"
 #include "../drivers/serial64.h"
@@ -135,6 +136,14 @@ int ipv4_receive(net_device_t* dev, const uint8_t* payload, size_t len) {
             spinlock64_release_irqrestore(&s_ip_lock, flags);
 
             return icmp64_receive(dev, hdr->src_ip, ip_payload, ip_payload_len);
+        }
+
+        case IPV4_PROTO_TCP: {
+            flags = spinlock64_acquire_irqsave(&s_ip_lock);
+            s_ip_stats.rx_tcp++;
+            spinlock64_release_irqrestore(&s_ip_lock, flags);
+
+            return tcp64_receive(dev, hdr->src_ip, hdr->dst_ip, ip_payload, ip_payload_len);
         }
 
         case IPV4_PROTO_UDP: {
@@ -291,8 +300,8 @@ void ipv4_print_stats(void) {
                     (uint32_t)s.rx_malformed, (uint32_t)s.rx_bad_checksum,
                     (uint32_t)s.rx_bad_version, (uint32_t)s.rx_bad_length,
                     (uint32_t)s.rx_bad_dest, (uint32_t)s.rx_bad_ttl);
-    serial64_printf("       Protocols: ICMP=%u, UDP=%u, unsupported=%u, fragments_dropped=%u\n",
-                    (uint32_t)s.rx_icmp, (uint32_t)s.rx_udp, (uint32_t)s.rx_unsupported_proto,
+    serial64_printf("       Protocols: ICMP=%u, TCP=%u, UDP=%u, unsupported=%u, fragments_dropped=%u\n",
+                    (uint32_t)s.rx_icmp, (uint32_t)s.rx_tcp, (uint32_t)s.rx_udp, (uint32_t)s.rx_unsupported_proto,
                     (uint32_t)s.rx_fragments_dropped);
     serial64_printf("       TX Drops: arp_unresolved=%u, tx_dropped=%u\n",
                     (uint32_t)s.tx_arp_unresolved, (uint32_t)s.tx_dropped);

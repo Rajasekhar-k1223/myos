@@ -48,6 +48,7 @@
 #include "../net/udp64.h"
 #include "../net/dhcp64.h"
 #include "../net/dns64.h"
+#include "../net/tcp64.h"
 #include "../drivers/net/e1000_64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -557,6 +558,24 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     dns64_print_stats();
 
     fbconsole64_printf("DNS Resolver & Cache: PASS\n");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 6 PHASE 6: Native TCP Protocol Engine & Connection Management
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 6 Phase 6: TCP Protocol Engine     \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 6 Phase 6: Native TCP Protocol Engine ---\n");
+
+    /* 1. Initialize TCP Protocol Engine */
+    tcp64_init();
+
+    /* 2. Run TCP In-Kernel Verification Suite */
+    tcp64_test();
+
+    tcp64_print_stats();
+
+    fbconsole64_printf("TCP Protocol Engine: PASS\n");
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1

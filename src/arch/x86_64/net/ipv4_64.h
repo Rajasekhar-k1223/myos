@@ -47,6 +47,7 @@ typedef struct {
     uint64_t rx_bad_ttl;
     uint64_t rx_fragments_dropped;
     uint64_t rx_icmp;
+    uint64_t rx_tcp;
     uint64_t rx_udp;
     uint64_t rx_unsupported_proto;
     uint64_t tx_arp_unresolved;
