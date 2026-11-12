@@ -253,6 +253,7 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/net/icmp64.c \
                   src/arch/x86_64/net/udp64.c \
                   src/arch/x86_64/net/dhcp64.c \
+                  src/arch/x86_64/net/dns64.c \
                   src/arch/x86_64/kernel/deferred_work64.c \
                   src/arch/x86_64/storage/storage_ata64.c \
                   src/arch/x86_64/storage/partition64.c \

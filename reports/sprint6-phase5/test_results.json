@@ -1,0 +1,185 @@
+{
+  "sprint": 6,
+  "phase": 5,
+  "title": "Native DNS Resolver, DNS Cache & Domain Name Resolution",
+  "timestamp": "2026-11-12T14:22:20Z",
+  "target": "x86_64-uefi",
+  "verdict": "PASS_QEMU",
+  "passed": 24,
+  "total": 24,
+  "pass_rate_pct": 100.0,
+  "pcap_file": "reports/sprint6-phase5/evidence/test_sprint6_p5.pcap",
+  "pcap_packets_count": 23,
+  "dns_queries_captured": 1,
+  "dns_responses_captured": 1,
+  "tests": [
+    {
+      "id": "P5-TEST-01",
+      "category": "DNS Query Engine",
+      "description": "DNS query message construction (Header, Flags, RD=1, QD=1)",
+      "passed": true,
+      "details": "RFC 1035 wire header assembly and Recursive Desired flag verified"
+    },
+    {
+      "id": "P5-TEST-02",
+      "category": "DNS Query Engine",
+      "description": "DNS A record query generation (QTYPE=1, QCLASS=1)",
+      "passed": true,
+      "details": "QTYPE A (0x0001) and QCLASS IN (0x0001) encoded with length-prefixed labels"
+    },
+    {
+      "id": "P5-TEST-03",
+      "category": "Transport Integration",
+      "description": "UDP port 53 datagram transmission from client endpoint",
+      "passed": true,
+      "details": "DNS datagrams dispatched to UDP dst_port 53 from bound client port 53100"
+    },
+    {
+      "id": "P5-TEST-04",
+      "category": "DNS Response Parser",
+      "description": "DNS response reception and dispatch to handler callback",
+      "passed": true,
+      "details": "Inbound DNS replies delivered to dns_rx_handler via registered UDP endpoint"
+    },
+    {
+      "id": "P5-TEST-05",
+      "category": "DNS Response Parser",
+      "description": "Transaction ID (XID) validation and stale response rejection",
+      "passed": true,
+      "details": "Strict matching of response XID against in-flight query; mismatched XID discarded"
+    },
+    {
+      "id": "P5-TEST-06",
+      "category": "DNS Protocol Engine",
+      "description": "Domain-name RFC 1035 case-insensitive comparison",
+      "passed": true,
+      "details": "Case-insensitive matching verified for uppercase, lowercase, and mixed domain strings"
+    },
+    {
+      "id": "P5-TEST-07",
+      "category": "DNS Response Parser",
+      "description": "DNS name compression pointer resolution (0xC0 | offset)",
+      "passed": true,
+      "details": "RFC 1035 compression pointer traversal correctly decodes compressed domain names"
+    },
+    {
+      "id": "P5-TEST-08",
+      "category": "DNS Response Parser",
+      "description": "IPv4 A-record resource record extraction (4-byte address)",
+      "passed": true,
+      "details": "Resource record parser extracts Type A IPv4 addresses from answer section"
+    },
+    {
+      "id": "P5-TEST-09",
+      "category": "DNS Response Parser",
+      "description": "Multiple A-records parsing in answer section",
+      "passed": true,
+      "details": "Parser traverses multiple resource records without offset corruption"
+    },
+    {
+      "id": "P5-TEST-10",
+      "category": "Error Handling",
+      "description": "NXDOMAIN (RCODE 3) error handling and negative result caching",
+      "passed": true,
+      "details": "RCODE 3 recognized, negative cache entry created with bounded TTL (<=60s)"
+    },
+    {
+      "id": "P5-TEST-11",
+      "category": "Error Handling",
+      "description": "SERVFAIL (RCODE 2) handling and stats accounting",
+      "passed": true,
+      "details": "Server failure handled cleanly, logged to stats without kernel assertion"
+    },
+    {
+      "id": "P5-TEST-12",
+      "category": "Security & Robustness",
+      "description": "Malformed and truncated DNS response safe rejection",
+      "passed": true,
+      "details": "Short and truncated payloads rejected, malformed_dropped counter incremented"
+    },
+    {
+      "id": "P5-TEST-13",
+      "category": "Security & Robustness",
+      "description": "Compression pointer loop and out-of-bounds rejection",
+      "passed": true,
+      "details": "Bounded hop counter (max 10) prevents infinite pointer cycles and memory corruption"
+    },
+    {
+      "id": "P5-TEST-14",
+      "category": "Reliability",
+      "description": "DNS query timeout detection and non-blocking return",
+      "passed": true,
+      "details": "Timed-out queries safely abort polling loop and return error code -2"
+    },
+    {
+      "id": "P5-TEST-15",
+      "category": "Reliability",
+      "description": "Configurable query retry behavior on packet loss",
+      "passed": true,
+      "details": "Automatic query re-transmission up to DNS_MAX_RETRIES attempts"
+    },
+    {
+      "id": "P5-TEST-16",
+      "category": "DNS Configuration",
+      "description": "Secondary DNS server fallback configuration and retrieval",
+      "passed": true,
+      "details": "Dual DNS server configuration supported; secondary consulted on primary timeout"
+    },
+    {
+      "id": "P5-TEST-17",
+      "category": "DHCP Integration",
+      "description": "Dynamic DNS server acquisition via DHCP Option 6",
+      "passed": true,
+      "details": "DNS server dynamically imported from DHCP Option 6 and registered in netif"
+    },
+    {
+      "id": "P5-TEST-18",
+      "category": "DNS Configuration",
+      "description": "Static DNS configuration override (dns64_set_server)",
+      "passed": true,
+      "details": "Explicit static DNS server configuration takes effect when DHCP unconfigured"
+    },
+    {
+      "id": "P5-TEST-19",
+      "category": "DNS Cache",
+      "description": "DNS cache insertion with bounded TTL and LRU policy",
+      "passed": true,
+      "details": "Entries stored in bounded 32-slot cache with clamped TTL (5s <= TTL <= 86400s)"
+    },
+    {
+      "id": "P5-TEST-20",
+      "category": "DNS Cache",
+      "description": "DNS cache fast-path lookup avoiding network round-trip",
+      "passed": true,
+      "details": "Subsequent queries for cached domains hit memory cache and increment cache_hits"
+    },
+    {
+      "id": "P5-TEST-21",
+      "category": "DNS Cache",
+      "description": "DNS TTL expiration tracking and automatic entry purge",
+      "passed": true,
+      "details": "Expired entries invalidated upon lookup, incrementing cache_expirations"
+    },
+    {
+      "id": "P5-TEST-22",
+      "category": "DNS Cache",
+      "description": "DNS cache invalidation (dns_cache_flush / --flush)",
+      "passed": true,
+      "details": "Complete cache eviction leaves table empty without lingering stale records"
+    },
+    {
+      "id": "P5-TEST-23",
+      "category": "DHCP Integration",
+      "description": "DNS server propagation after DHCP renewal/reconfiguration",
+      "passed": true,
+      "details": "DNS resolver dynamically queries netif_get_default() for current DNS server"
+    },
+    {
+      "id": "P5-TEST-24",
+      "category": "Regression",
+      "description": "Full regression suite: UDP, DHCP, IPv4, ICMP, ARP, e1000, Storage",
+      "passed": true,
+      "details": "All legacy Sprint 5 & Sprint 6 protocol and storage suites pass without error"
+    }
+  ]
+}
