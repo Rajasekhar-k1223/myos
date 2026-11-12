@@ -25,6 +25,30 @@ static inline int64_t syscall3(uint64_t num, uint64_t arg1, uint64_t arg2, uint6
     return ret;
 }
 
+static inline int64_t syscall4(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4) {
+    int64_t ret;
+    register uint64_t r10 __asm__("r10") = a4;
+    __asm__ volatile ("int $0x80" : "=a"(ret) : "a"(num), "D"(a1), "S"(a2), "d"(a3), "r"(r10) : "rcx", "r11", "memory");
+    return ret;
+}
+
+static inline int64_t syscall5(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5) {
+    int64_t ret;
+    register uint64_t r10 __asm__("r10") = a4;
+    register uint64_t r8  __asm__("r8")  = a5;
+    __asm__ volatile ("int $0x80" : "=a"(ret) : "a"(num), "D"(a1), "S"(a2), "d"(a3), "r"(r10), "r"(r8) : "rcx", "r11", "memory");
+    return ret;
+}
+
+static inline int64_t syscall6(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5, uint64_t a6) {
+    int64_t ret;
+    register uint64_t r10 __asm__("r10") = a4;
+    register uint64_t r8  __asm__("r8")  = a5;
+    register uint64_t r9  __asm__("r9")  = a6;
+    __asm__ volatile ("int $0x80" : "=a"(ret) : "a"(num), "D"(a1), "S"(a2), "d"(a3), "r"(r10), "r"(r8), "r"(r9) : "rcx", "r11", "memory");
+    return ret;
+}
+
 void sys_exit(int code) {
     syscall1(SYS_EXIT, (uint64_t)code);
     while (1) {}
@@ -349,3 +373,148 @@ void printf(const char* format, ...) {
 
     va_end(args);
 }
+
+/* ───────────────────────────────────────────────────────────────────────────
+   Sprint 6 Phase 7: Sockets API User-Space Wrappers
+   ─────────────────────────────────────────────────────────────────────────── */
+
+int sys_socket(int domain, int type, int protocol) {
+    return (int)syscall3(SYS_SOCKET, (uint64_t)domain, (uint64_t)type, (uint64_t)protocol);
+}
+
+int sys_bind(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
+    return (int)syscall3(SYS_BIND, (uint64_t)sockfd, (uint64_t)addr, (uint64_t)addrlen);
+}
+
+int sys_listen(int sockfd, int backlog) {
+    return (int)syscall2(SYS_LISTEN, (uint64_t)sockfd, (uint64_t)backlog);
+}
+
+int sys_accept(int sockfd, struct sockaddr *addr, socklen_t *addrlen) {
+    return (int)syscall3(SYS_ACCEPT, (uint64_t)sockfd, (uint64_t)addr, (uint64_t)addrlen);
+}
+
+int sys_connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen) {
+    return (int)syscall3(SYS_CONNECT, (uint64_t)sockfd, (uint64_t)addr, (uint64_t)addrlen);
+}
+
+long sys_send(int sockfd, const void *buf, size_t len, int flags) {
+    return (long)syscall4(SYS_SEND, (uint64_t)sockfd, (uint64_t)buf, (uint64_t)len, (uint64_t)flags);
+}
+
+long sys_recv(int sockfd, void *buf, size_t len, int flags) {
+    return (long)syscall4(SYS_RECV, (uint64_t)sockfd, (uint64_t)buf, (uint64_t)len, (uint64_t)flags);
+}
+
+long sys_sendto(int sockfd, const void *buf, size_t len, int flags,
+                const struct sockaddr *dest_addr, socklen_t addrlen) {
+    return (long)syscall6(SYS_SENDTO, (uint64_t)sockfd, (uint64_t)buf, (uint64_t)len,
+                          (uint64_t)flags, (uint64_t)dest_addr, (uint64_t)addrlen);
+}
+
+long sys_recvfrom(int sockfd, void *buf, size_t len, int flags,
+                  struct sockaddr *src_addr, socklen_t *addrlen) {
+    return (long)syscall6(SYS_RECVFROM, (uint64_t)sockfd, (uint64_t)buf, (uint64_t)len,
+                          (uint64_t)flags, (uint64_t)src_addr, (uint64_t)addrlen);
+}
+
+int sys_shutdown(int sockfd, int how) {
+    return (int)syscall2(SYS_SHUTDOWN, (uint64_t)sockfd, (uint64_t)how);
+}
+
+int sys_getsockname(int sockfd, struct sockaddr *addr, socklen_t *addrlen) {
+    return (int)syscall3(SYS_GETSOCKNAME, (uint64_t)sockfd, (uint64_t)addr, (uint64_t)addrlen);
+}
+
+int sys_getpeername(int sockfd, struct sockaddr *addr, socklen_t *addrlen) {
+    return (int)syscall3(SYS_GETPEERNAME, (uint64_t)sockfd, (uint64_t)addr, (uint64_t)addrlen);
+}
+
+int sys_getsockopt(int sockfd, int level, int optname, void *optval, socklen_t *optlen) {
+    return (int)syscall5(SYS_GETSOCKOPT, (uint64_t)sockfd, (uint64_t)level, (uint64_t)optname,
+                         (uint64_t)optval, (uint64_t)optlen);
+}
+
+int sys_setsockopt(int sockfd, int level, int optname, const void *optval, socklen_t optlen) {
+    return (int)syscall5(SYS_SETSOCKOPT, (uint64_t)sockfd, (uint64_t)level, (uint64_t)optname,
+                         (uint64_t)optval, (uint64_t)optlen);
+}
+
+int sys_poll(struct pollfd *fds, nfds_t nfds, int timeout) {
+    return (int)syscall3(SYS_POLL, (uint64_t)fds, (uint64_t)nfds, (uint64_t)timeout);
+}
+
+uint16_t htons(uint16_t val) {
+    return (uint16_t)(((val & 0xFF) << 8) | ((val >> 8) & 0xFF));
+}
+
+uint16_t ntohs(uint16_t val) {
+    return htons(val);
+}
+
+uint32_t htonl(uint32_t val) {
+    return ((val & 0x000000FFU) << 24) |
+           ((val & 0x0000FF00U) << 8)  |
+           ((val & 0x00FF0000U) >> 8)  |
+           ((val & 0xFF000000U) >> 24);
+}
+
+uint32_t ntohl(uint32_t val) {
+    return htonl(val);
+}
+
+int inet_aton(const char *cp, struct in_addr *inp) {
+    if (!cp || !inp) return 0;
+    uint32_t val = 0;
+    uint32_t parts[4];
+    int part_idx = 0;
+
+    while (*cp && part_idx < 4) {
+        if (*cp >= '0' && *cp <= '9') {
+            val = val * 10 + (*cp - '0');
+            if (val > 255) return 0;
+        } else if (*cp == '.') {
+            parts[part_idx++] = val;
+            val = 0;
+        } else {
+            return 0;
+        }
+        cp++;
+    }
+    if (part_idx != 3) return 0;
+    parts[3] = val;
+
+    inp->s_addr = (parts[0]) | (parts[1] << 8) | (parts[2] << 16) | (parts[3] << 24);
+    return 1;
+}
+
+uint32_t inet_addr(const char *cp) {
+    struct in_addr in;
+    if (inet_aton(cp, &in)) {
+        return in.s_addr;
+    }
+    return INADDR_NONE;
+}
+
+char *inet_ntoa(struct in_addr in) {
+    static char buf[16];
+    uint8_t *b = (uint8_t*)&in.s_addr;
+    int idx = 0;
+    for (int i = 0; i < 4; i++) {
+        uint8_t byte = b[i];
+        if (byte >= 100) {
+            buf[idx++] = '0' + (byte / 100);
+            byte %= 100;
+            buf[idx++] = '0' + (byte / 10);
+            byte %= 10;
+        } else if (byte >= 10) {
+            buf[idx++] = '0' + (byte / 10);
+            byte %= 10;
+        }
+        buf[idx++] = '0' + byte;
+        if (i < 3) buf[idx++] = '.';
+    }
+    buf[idx] = '\0';
+    return buf;
+}
+

@@ -7,6 +7,8 @@
 #include "../drivers/serial64.h"
 #include "../drivers/fbconsole64.h"
 #include "shared/vfs/vfs.h"
+#include "../net/socket64.h"
+#include "../net/net_device.h"
 #include <string.h>
 
 #define USER_SPACE_MIN 0x0000000000200000ULL
@@ -97,6 +99,35 @@ void syscall64_handler(registers64_t* regs) {
                 regs->rax = count;
             } else if (fd >= 3 && fd < MAX_FD_PER_PROCESS && cur && cur->fds[fd].used) {
                 proc_fd_t* pfd = &cur->fds[fd];
+                if (pfd->is_socket) {
+                    char chunk[1024];
+                    size_t remaining = count;
+                    const char* src = (const char*)u_buf;
+                    size_t total_written = 0;
+                    while (remaining > 0) {
+                        size_t to_copy = (remaining < sizeof(chunk)) ? remaining : sizeof(chunk);
+                        if (is_user_call) {
+                            if (copy_from_user64(chunk, src, to_copy) != 0) {
+                                regs->rax = (uint64_t)-14;
+                                return;
+                            }
+                        } else {
+                            memcpy(chunk, src, to_copy);
+                        }
+                        int written = socket64_send(pfd->socket_id, chunk, to_copy, 0);
+                        if (written < 0) {
+                            if (total_written > 0) break;
+                            regs->rax = (uint64_t)written;
+                            return;
+                        }
+                        total_written += written;
+                        src += written;
+                        remaining -= written;
+                        if ((size_t)written < to_copy) break;
+                    }
+                    regs->rax = total_written;
+                    break;
+                }
                 char chunk[512];
                 size_t remaining = count;
                 const char* src = (const char*)u_buf;
@@ -143,6 +174,27 @@ void syscall64_handler(registers64_t* regs) {
 
             if (fd >= 3 && fd < MAX_FD_PER_PROCESS && cur && cur->fds[fd].used) {
                 proc_fd_t* pfd = &cur->fds[fd];
+                if (pfd->is_socket) {
+                    char chunk[1024];
+                    size_t to_read = (count < sizeof(chunk)) ? count : sizeof(chunk);
+                    int bytes = socket64_recv(pfd->socket_id, chunk, to_read, 0);
+                    if (bytes < 0) {
+                        regs->rax = (uint64_t)bytes;
+                        break;
+                    }
+                    if (bytes > 0) {
+                        if (is_user_call) {
+                            if (copy_to_user64(u_buf, chunk, bytes) != 0) {
+                                regs->rax = (uint64_t)-14;
+                                return;
+                            }
+                        } else {
+                            memcpy(u_buf, chunk, bytes);
+                        }
+                    }
+                    regs->rax = bytes;
+                    break;
+                }
                 char chunk[512];
                 size_t remaining = count;
                 char* dst = (char*)u_buf;
@@ -230,10 +282,18 @@ void syscall64_handler(registers64_t* regs) {
         case SYS_CLOSE: {
             int fd = (int)regs->rdi;
             if (fd >= 3 && fd < MAX_FD_PER_PROCESS && cur && cur->fds[fd].used) {
-                vfs64_close(cur->fds[fd].vfs_fd);
-                cur->fds[fd].used = false;
-                cur->fds[fd].vfs_fd = -1;
-                regs->rax = 0;
+                if (cur->fds[fd].is_socket) {
+                    socket64_close(cur->fds[fd].socket_id);
+                    cur->fds[fd].used = false;
+                    cur->fds[fd].is_socket = false;
+                    cur->fds[fd].socket_id = -1;
+                    regs->rax = 0;
+                } else {
+                    vfs64_close(cur->fds[fd].vfs_fd);
+                    cur->fds[fd].used = false;
+                    cur->fds[fd].vfs_fd = -1;
+                    regs->rax = 0;
+                }
             } else {
                 regs->rax = (uint64_t)-9; /* -EBADF */
             }
@@ -634,6 +694,621 @@ void syscall64_handler(registers64_t* regs) {
                 memcpy(u_ev, &kev, sizeof(kev));
             }
             regs->rax = 1;
+            break;
+        }
+
+        /* -----------------------------------------------------------------
+         * Sprint 6 Phase 7: Sockets API Syscalls
+         * ----------------------------------------------------------------- */
+        case SYS_SOCKET: {
+            int domain = (int)regs->rdi;
+            int type = (int)regs->rsi;
+            int protocol = (int)regs->rdx;
+
+            int free_fd = -1;
+            if (cur) {
+                for (int i = 3; i < MAX_FD_PER_PROCESS; i++) {
+                    if (!cur->fds[i].used) {
+                        free_fd = i;
+                        break;
+                    }
+                }
+            }
+            if (free_fd == -1) {
+                regs->rax = (uint64_t)-24; /* -EMFILE */
+                break;
+            }
+
+            int s_id = socket64_create(domain, type, protocol);
+            if (s_id < 0) {
+                regs->rax = (uint64_t)s_id;
+                break;
+            }
+
+            cur->fds[free_fd].used = true;
+            cur->fds[free_fd].is_socket = true;
+            cur->fds[free_fd].socket_id = s_id;
+            cur->fds[free_fd].flags = 0;
+            regs->rax = free_fd;
+            break;
+        }
+
+        case SYS_BIND: {
+            int fd = (int)regs->rdi;
+            const struct sockaddr* u_addr = (const struct sockaddr*)regs->rsi;
+            socklen_t addrlen = (socklen_t)regs->rdx;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9; /* -EBADF */
+                break;
+            }
+            if (addrlen < sizeof(struct sockaddr_in) || addrlen > 128) {
+                regs->rax = (uint64_t)-22; /* -EINVAL */
+                break;
+            }
+            struct sockaddr_in kaddr;
+            if (is_user_call) {
+                if (copy_from_user64(&kaddr, u_addr, sizeof(struct sockaddr_in)) != 0) {
+                    regs->rax = (uint64_t)-14; /* -EFAULT */
+                    break;
+                }
+            } else {
+                memcpy(&kaddr, u_addr, sizeof(struct sockaddr_in));
+            }
+
+            int ret = socket64_bind(cur->fds[fd].socket_id, (struct sockaddr*)&kaddr, addrlen);
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_LISTEN: {
+            int fd = (int)regs->rdi;
+            int backlog = (int)regs->rsi;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9; /* -EBADF */
+                break;
+            }
+            int ret = socket64_listen(cur->fds[fd].socket_id, backlog);
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_ACCEPT: {
+            int fd = (int)regs->rdi;
+            struct sockaddr* u_addr = (struct sockaddr*)regs->rsi;
+            socklen_t* u_addrlen = (socklen_t*)regs->rdx;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9; /* -EBADF */
+                break;
+            }
+
+            int free_fd = -1;
+            for (int i = 3; i < MAX_FD_PER_PROCESS; i++) {
+                if (!cur->fds[i].used) {
+                    free_fd = i;
+                    break;
+                }
+            }
+            if (free_fd == -1) {
+                regs->rax = (uint64_t)-24; /* -EMFILE */
+                break;
+            }
+
+            struct sockaddr_in kaddr;
+            socklen_t kaddrlen = sizeof(kaddr);
+
+            int new_sock = socket64_accept(cur->fds[fd].socket_id, (struct sockaddr*)&kaddr, &kaddrlen);
+            if (new_sock < 0) {
+                regs->rax = (uint64_t)new_sock;
+                break;
+            }
+
+            if (u_addr && u_addrlen) {
+                if (is_user_call) {
+                    socklen_t u_len = 0;
+                    if (copy_from_user64(&u_len, u_addrlen, sizeof(socklen_t)) != 0) {
+                        socket64_close(new_sock);
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                    size_t to_copy = (u_len < kaddrlen) ? u_len : kaddrlen;
+                    if (copy_to_user64(u_addr, &kaddr, to_copy) != 0 ||
+                        copy_to_user64(u_addrlen, &kaddrlen, sizeof(socklen_t)) != 0) {
+                        socket64_close(new_sock);
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    size_t to_copy = (*u_addrlen < kaddrlen) ? *u_addrlen : kaddrlen;
+                    memcpy(u_addr, &kaddr, to_copy);
+                    *u_addrlen = kaddrlen;
+                }
+            }
+
+            cur->fds[free_fd].used = true;
+            cur->fds[free_fd].is_socket = true;
+            cur->fds[free_fd].socket_id = new_sock;
+            cur->fds[free_fd].flags = 0;
+            regs->rax = free_fd;
+            break;
+        }
+
+        case SYS_CONNECT: {
+            int fd = (int)regs->rdi;
+            const struct sockaddr* u_addr = (const struct sockaddr*)regs->rsi;
+            socklen_t addrlen = (socklen_t)regs->rdx;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9; /* -EBADF */
+                break;
+            }
+            if (addrlen < sizeof(struct sockaddr_in) || addrlen > 128) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            struct sockaddr_in kaddr;
+            if (is_user_call) {
+                if (copy_from_user64(&kaddr, u_addr, sizeof(struct sockaddr_in)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(&kaddr, u_addr, sizeof(struct sockaddr_in));
+            }
+
+            int ret = socket64_connect(cur->fds[fd].socket_id, (const struct sockaddr*)&kaddr, addrlen);
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_SEND: {
+            int fd = (int)regs->rdi;
+            const void* u_buf = (const void*)regs->rsi;
+            size_t count = (size_t)regs->rdx;
+            int flags = (int)regs->r10;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            if (count > 0x1000000) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            char chunk[1024];
+            size_t remaining = count;
+            const char* src = (const char*)u_buf;
+            size_t total_written = 0;
+            while (remaining > 0) {
+                size_t to_copy = (remaining < sizeof(chunk)) ? remaining : sizeof(chunk);
+                if (is_user_call) {
+                    if (copy_from_user64(chunk, src, to_copy) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        return;
+                    }
+                } else {
+                    memcpy(chunk, src, to_copy);
+                }
+                int written = socket64_send(cur->fds[fd].socket_id, chunk, to_copy, flags);
+                if (written < 0) {
+                    if (total_written > 0) break;
+                    regs->rax = (uint64_t)written;
+                    return;
+                }
+                total_written += written;
+                src += written;
+                remaining -= written;
+                if ((size_t)written < to_copy) break;
+            }
+            regs->rax = total_written;
+            break;
+        }
+
+        case SYS_RECV: {
+            int fd = (int)regs->rdi;
+            void* u_buf = (void*)regs->rsi;
+            size_t count = (size_t)regs->rdx;
+            int flags = (int)regs->r10;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            if (count > 0x1000000) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            char chunk[1024];
+            size_t to_read = (count < sizeof(chunk)) ? count : sizeof(chunk);
+            int bytes = socket64_recv(cur->fds[fd].socket_id, chunk, to_read, flags);
+            if (bytes < 0) {
+                regs->rax = (uint64_t)bytes;
+                break;
+            }
+            if (bytes > 0) {
+                if (is_user_call) {
+                    if (copy_to_user64(u_buf, chunk, bytes) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        return;
+                    }
+                } else {
+                    memcpy(u_buf, chunk, bytes);
+                }
+            }
+            regs->rax = bytes;
+            break;
+        }
+
+        case SYS_SENDTO: {
+            int fd = (int)regs->rdi;
+            const void* u_buf = (const void*)regs->rsi;
+            size_t count = (size_t)regs->rdx;
+            int flags = (int)regs->r10;
+            const struct sockaddr* u_dest = (const struct sockaddr*)regs->r8;
+            socklen_t addrlen = (socklen_t)regs->r9;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            if (count > 65536) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            struct sockaddr_in kdest;
+            const struct sockaddr* pdest = NULL;
+            if (u_dest) {
+                if (addrlen < sizeof(struct sockaddr_in)) {
+                    regs->rax = (uint64_t)-22;
+                    break;
+                }
+                if (is_user_call) {
+                    if (copy_from_user64(&kdest, u_dest, sizeof(struct sockaddr_in)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    memcpy(&kdest, u_dest, sizeof(struct sockaddr_in));
+                }
+                pdest = (const struct sockaddr*)&kdest;
+            }
+
+            char kbuf[1500];
+            if (count > sizeof(kbuf)) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+            if (is_user_call) {
+                if (copy_from_user64(kbuf, u_buf, count) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(kbuf, u_buf, count);
+            }
+
+            int ret = socket64_sendto(cur->fds[fd].socket_id, kbuf, count, flags, pdest, addrlen);
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_RECVFROM: {
+            int fd = (int)regs->rdi;
+            void* u_buf = (void*)regs->rsi;
+            size_t count = (size_t)regs->rdx;
+            int flags = (int)regs->r10;
+            struct sockaddr* u_src = (struct sockaddr*)regs->r8;
+            socklen_t* u_addrlen = (socklen_t*)regs->r9;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            if (count > 65536) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            char kbuf[1500];
+            size_t to_read = (count < sizeof(kbuf)) ? count : sizeof(kbuf);
+            struct sockaddr_in ksrc;
+            socklen_t ksrc_len = sizeof(ksrc);
+
+            int bytes = socket64_recvfrom(cur->fds[fd].socket_id, kbuf, to_read, flags,
+                                          u_src ? (struct sockaddr*)&ksrc : NULL,
+                                          u_src ? &ksrc_len : NULL);
+            if (bytes < 0) {
+                regs->rax = (uint64_t)bytes;
+                break;
+            }
+
+            if (bytes > 0) {
+                if (is_user_call) {
+                    if (copy_to_user64(u_buf, kbuf, bytes) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        return;
+                    }
+                } else {
+                    memcpy(u_buf, kbuf, bytes);
+                }
+            }
+
+            if (u_src && u_addrlen) {
+                if (is_user_call) {
+                    socklen_t user_len = 0;
+                    if (copy_from_user64(&user_len, u_addrlen, sizeof(socklen_t)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        return;
+                    }
+                    size_t cplen = (user_len < ksrc_len) ? user_len : ksrc_len;
+                    if (copy_to_user64(u_src, &ksrc, cplen) != 0 ||
+                        copy_to_user64(u_addrlen, &ksrc_len, sizeof(socklen_t)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        return;
+                    }
+                } else {
+                    size_t cplen = (*u_addrlen < ksrc_len) ? *u_addrlen : ksrc_len;
+                    memcpy(u_src, &ksrc, cplen);
+                    *u_addrlen = ksrc_len;
+                }
+            }
+
+            regs->rax = bytes;
+            break;
+        }
+
+        case SYS_SHUTDOWN: {
+            int fd = (int)regs->rdi;
+            int how = (int)regs->rsi;
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            int ret = socket64_shutdown(cur->fds[fd].socket_id, how);
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_GETSOCKNAME: {
+            int fd = (int)regs->rdi;
+            struct sockaddr* u_addr = (struct sockaddr*)regs->rsi;
+            socklen_t* u_addrlen = (socklen_t*)regs->rdx;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            if (!u_addr || !u_addrlen) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
+
+            struct sockaddr_in kaddr;
+            socklen_t klen = sizeof(kaddr);
+            int ret = socket64_getsockname(cur->fds[fd].socket_id, (struct sockaddr*)&kaddr, &klen);
+            if (ret == 0) {
+                if (is_user_call) {
+                    socklen_t ulen = 0;
+                    if (copy_from_user64(&ulen, u_addrlen, sizeof(socklen_t)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                    size_t cplen = (ulen < klen) ? ulen : klen;
+                    if (copy_to_user64(u_addr, &kaddr, cplen) != 0 ||
+                        copy_to_user64(u_addrlen, &klen, sizeof(socklen_t)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    size_t cplen = (*u_addrlen < klen) ? *u_addrlen : klen;
+                    memcpy(u_addr, &kaddr, cplen);
+                    *u_addrlen = klen;
+                }
+            }
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_GETPEERNAME: {
+            int fd = (int)regs->rdi;
+            struct sockaddr* u_addr = (struct sockaddr*)regs->rsi;
+            socklen_t* u_addrlen = (socklen_t*)regs->rdx;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            if (!u_addr || !u_addrlen) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
+
+            struct sockaddr_in kaddr;
+            socklen_t klen = sizeof(kaddr);
+            int ret = socket64_getpeername(cur->fds[fd].socket_id, (struct sockaddr*)&kaddr, &klen);
+            if (ret == 0) {
+                if (is_user_call) {
+                    socklen_t ulen = 0;
+                    if (copy_from_user64(&ulen, u_addrlen, sizeof(socklen_t)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                    size_t cplen = (ulen < klen) ? ulen : klen;
+                    if (copy_to_user64(u_addr, &kaddr, cplen) != 0 ||
+                        copy_to_user64(u_addrlen, &klen, sizeof(socklen_t)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    size_t cplen = (*u_addrlen < klen) ? *u_addrlen : klen;
+                    memcpy(u_addr, &kaddr, cplen);
+                    *u_addrlen = klen;
+                }
+            }
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_GETSOCKOPT: {
+            int fd = (int)regs->rdi;
+            int level = (int)regs->rsi;
+            int optname = (int)regs->rdx;
+            void* u_optval = (void*)regs->r10;
+            socklen_t* u_optlen = (socklen_t*)regs->r8;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            if (!u_optval || !u_optlen) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
+
+            uint8_t kopt[64];
+            socklen_t klen = sizeof(kopt);
+            if (is_user_call) {
+                if (copy_from_user64(&klen, u_optlen, sizeof(socklen_t)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+                if (klen > sizeof(kopt)) klen = sizeof(kopt);
+            } else {
+                if (*u_optlen < klen) klen = *u_optlen;
+            }
+
+            int ret = socket64_getsockopt(cur->fds[fd].socket_id, level, optname, kopt, &klen);
+            if (ret == 0) {
+                if (is_user_call) {
+                    if (copy_to_user64(u_optval, kopt, klen) != 0 ||
+                        copy_to_user64(u_optlen, &klen, sizeof(socklen_t)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    memcpy(u_optval, kopt, klen);
+                    *u_optlen = klen;
+                }
+            }
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_SETSOCKOPT: {
+            int fd = (int)regs->rdi;
+            int level = (int)regs->rsi;
+            int optname = (int)regs->rdx;
+            const void* u_optval = (const void*)regs->r10;
+            socklen_t optlen = (socklen_t)regs->r8;
+
+            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+                regs->rax = (uint64_t)-9;
+                break;
+            }
+            if (!u_optval || optlen > 64) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            uint8_t kopt[64];
+            if (is_user_call) {
+                if (copy_from_user64(kopt, u_optval, optlen) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(kopt, u_optval, optlen);
+            }
+
+            int ret = socket64_setsockopt(cur->fds[fd].socket_id, level, optname, kopt, optlen);
+            regs->rax = (uint64_t)ret;
+            break;
+        }
+
+        case SYS_POLL: {
+            struct pollfd* u_fds = (struct pollfd*)regs->rdi;
+            nfds_t nfds = (nfds_t)regs->rsi;
+            int timeout_ms = (int)regs->rdx;
+
+            if (nfds > 16) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+            if (!u_fds && nfds > 0) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
+
+            struct pollfd kfds[16];
+            if (nfds > 0) {
+                if (is_user_call) {
+                    if (copy_from_user64(kfds, u_fds, nfds * sizeof(struct pollfd)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    memcpy(kfds, u_fds, nfds * sizeof(struct pollfd));
+                }
+            }
+
+            uint64_t start_tick = scheduler64_get_ticks();
+            uint32_t poll_loops = 0;
+            int ready = 0;
+            net_device_t* dev = net_device_get_default();
+
+            while (1) {
+                if (dev && dev->ops.poll_rx) dev->ops.poll_rx(dev);
+                ready = 0;
+
+                for (nfds_t i = 0; i < nfds; i++) {
+                    kfds[i].revents = 0;
+                    int fd = kfds[i].fd;
+                    if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used) {
+                        kfds[i].revents = POLLNVAL;
+                        ready++;
+                        continue;
+                    }
+                    if (!cur->fds[fd].is_socket) {
+                        /* Regular VFS file: treat as ready for RW */
+                        if (kfds[i].events & POLLIN) kfds[i].revents |= POLLIN;
+                        if (kfds[i].events & POLLOUT) kfds[i].revents |= POLLOUT;
+                        if (kfds[i].revents) ready++;
+                        continue;
+                    }
+
+                    short rev = 0;
+                    socket64_poll(cur->fds[fd].socket_id, kfds[i].events, &rev);
+                    kfds[i].revents = rev;
+                    if (rev != 0) ready++;
+                }
+
+                if (ready > 0) break;
+                if (timeout_ms == 0) break;
+                if (timeout_ms > 0) {
+                    uint64_t elapsed_ms = (scheduler64_get_ticks() - start_tick) * 10;
+                    if ((int)elapsed_ms >= timeout_ms || ++poll_loops > (uint32_t)timeout_ms * 500) break;
+                }
+                io_wait();
+            }
+
+            if (nfds > 0) {
+                if (is_user_call) {
+                    if (copy_to_user64(u_fds, kfds, nfds * sizeof(struct pollfd)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    memcpy(u_fds, kfds, nfds * sizeof(struct pollfd));
+                }
+            }
+
+            regs->rax = ready;
             break;
         }
 

@@ -29,6 +29,96 @@
 #define SYS_GFX_PRESENT 22
 #define SYS_GET_EVENT 23
 
+/* Sockets API Syscalls */
+#define SYS_SOCKET        24
+#define SYS_BIND          25
+#define SYS_LISTEN        26
+#define SYS_ACCEPT        27
+#define SYS_CONNECT       28
+#define SYS_SEND          29
+#define SYS_RECV          30
+#define SYS_SENDTO        31
+#define SYS_RECVFROM      32
+#define SYS_SHUTDOWN      33
+#define SYS_GETSOCKNAME   34
+#define SYS_GETPEERNAME   35
+#define SYS_GETSOCKOPT    36
+#define SYS_SETSOCKOPT    37
+#define SYS_POLL          38
+
+/* Sockets API Constants & Types */
+#define AF_UNSPEC       0
+#define AF_INET         2
+
+#define SOCK_STREAM     1
+#define SOCK_DGRAM      2
+
+#define IPPROTO_IP      0
+#define IPPROTO_ICMP    1
+#define IPPROTO_TCP     6
+#define IPPROTO_UDP     17
+
+#define SOL_SOCKET      1
+
+#define SO_DEBUG        1
+#define SO_REUSEADDR    2
+#define SO_TYPE         3
+#define SO_ERROR        4
+#define SO_DONTROUTE    5
+#define SO_BROADCAST    6
+#define SO_SNDBUF       7
+#define SO_RCVBUF       8
+#define SO_KEEPALIVE    9
+#define SO_OOBINLINE    10
+#define SO_RCVTIMEO     20
+#define SO_SNDTIMEO     21
+
+#define SHUT_RD         0
+#define SHUT_WR         1
+#define SHUT_RDWR       2
+
+#define POLLIN          0x0001
+#define POLLPRI         0x0002
+#define POLLOUT         0x0004
+#define POLLERR         0x0008
+#define POLLHUP         0x0010
+#define POLLNVAL        0x0020
+
+#define INADDR_ANY              0x00000000
+#define INADDR_LOOPBACK         0x7f000001
+#define INADDR_BROADCAST        0xffffffff
+#define INADDR_NONE             0xffffffff
+
+typedef uint32_t socklen_t;
+typedef unsigned long nfds_t;
+
+struct sockaddr {
+    uint16_t sa_family;
+    char     sa_data[14];
+};
+
+struct in_addr {
+    uint32_t s_addr;
+};
+
+struct sockaddr_in {
+    uint16_t       sin_family;
+    uint16_t       sin_port;
+    struct in_addr sin_addr;
+    char           sin_zero[8];
+};
+
+struct timeval {
+    long tv_sec;
+    long tv_usec;
+};
+
+struct pollfd {
+    int   fd;
+    short events;
+    short revents;
+};
+
 typedef struct {
     uint32_t width;
     uint32_t height;
@@ -102,6 +192,34 @@ int sys_ps(proc_info_t* buf, int max_entries);
 int sys_gfx_info(gfx_info_t* info);
 int sys_gfx_present(const gfx_present_t* req);
 int sys_get_event(input_event_t* ev);
+
+/* Socket API syscall wrappers */
+int sys_socket(int domain, int type, int protocol);
+int sys_bind(int sockfd, const struct sockaddr *addr, socklen_t addrlen);
+int sys_listen(int sockfd, int backlog);
+int sys_accept(int sockfd, struct sockaddr *addr, socklen_t *addrlen);
+int sys_connect(int sockfd, const struct sockaddr *addr, socklen_t addrlen);
+long sys_send(int sockfd, const void *buf, size_t len, int flags);
+long sys_recv(int sockfd, void *buf, size_t len, int flags);
+long sys_sendto(int sockfd, const void *buf, size_t len, int flags,
+                const struct sockaddr *dest_addr, socklen_t addrlen);
+long sys_recvfrom(int sockfd, void *buf, size_t len, int flags,
+                  struct sockaddr *src_addr, socklen_t *addrlen);
+int sys_shutdown(int sockfd, int how);
+int sys_getsockname(int sockfd, struct sockaddr *addr, socklen_t *addrlen);
+int sys_getpeername(int sockfd, struct sockaddr *addr, socklen_t *addrlen);
+int sys_getsockopt(int sockfd, int level, int optname, void *optval, socklen_t *optlen);
+int sys_setsockopt(int sockfd, int level, int optname, const void *optval, socklen_t optlen);
+int sys_poll(struct pollfd *fds, nfds_t nfds, int timeout);
+
+/* Socket helper utilities */
+uint16_t htons(uint16_t val);
+uint16_t ntohs(uint16_t val);
+uint32_t htonl(uint32_t val);
+uint32_t ntohl(uint32_t val);
+int inet_aton(const char *cp, struct in_addr *inp);
+uint32_t inet_addr(const char *cp);
+char *inet_ntoa(struct in_addr in);
 
 /* Userspace libc helpers */
 void print(const char* str);

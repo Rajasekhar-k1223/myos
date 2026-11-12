@@ -6,6 +6,7 @@
 #include "../cpu/cpu64.h"
 #include "../drivers/serial64.h"
 #include "../drivers/fbconsole64.h"
+#include "../net/socket64.h"
 #include <string.h>
 
 static process64_t g_process_table[MAX_PROCESSES];
@@ -276,18 +277,41 @@ void process64_exit(int code) {
     serial64_printf("[PROC64] Process '%s' (PID %d) exited with code %d\n",
                     g_current_proc->name, g_current_proc->pid, code);
 
-    /* Close all open descriptors */
+    /* Close all open descriptors and sockets */
     for (int i = 3; i < MAX_FD_PER_PROCESS; i++) {
-        if (g_current_proc->fds[i].used && g_current_proc->fds[i].vfs_fd >= 0) {
-            vfs64_close(g_current_proc->fds[i].vfs_fd);
+        if (g_current_proc->fds[i].used) {
+            if (g_current_proc->fds[i].is_socket) {
+                socket64_close(g_current_proc->fds[i].socket_id);
+            } else if (g_current_proc->fds[i].vfs_fd >= 0) {
+                vfs64_close(g_current_proc->fds[i].vfs_fd);
+            }
             g_current_proc->fds[i].used = false;
             g_current_proc->fds[i].vfs_fd = -1;
+            g_current_proc->fds[i].is_socket = false;
+            g_current_proc->fds[i].socket_id = -1;
         }
     }
+    socket64_close_all_for_pid(g_current_proc->pid);
 }
 
 void process64_destroy(process64_t* proc) {
     if (!proc || proc->pid == 0) return;
+
+    /* Close any lingering open descriptors and sockets */
+    for (int i = 3; i < MAX_FD_PER_PROCESS; i++) {
+        if (proc->fds[i].used) {
+            if (proc->fds[i].is_socket) {
+                socket64_close(proc->fds[i].socket_id);
+            } else if (proc->fds[i].vfs_fd >= 0) {
+                vfs64_close(proc->fds[i].vfs_fd);
+            }
+            proc->fds[i].used = false;
+            proc->fds[i].vfs_fd = -1;
+            proc->fds[i].is_socket = false;
+            proc->fds[i].socket_id = -1;
+        }
+    }
+    socket64_close_all_for_pid(proc->pid);
 
     /* Free private address space */
     if (proc->cr3 && proc->cr3 != vmm64_get_pml4()) {

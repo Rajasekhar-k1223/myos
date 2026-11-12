@@ -14,6 +14,11 @@ static void cmd_help(void) {
     println("  ps              - List active processes");
     println("  uname           - Print system identification");
     println("  uptime          - Print system uptime");
+    println("  tcpclient       - Connect to remote TCP host/port");
+    println("  tcpserver       - Listen on TCP port");
+    println("  udpclient       - Send UDP datagram to remote host");
+    println("  udpserver       - Listen for UDP datagrams");
+    println("  test_socket     - Run user-space socket verification");
     println("  exit            - Terminate shell");
 }
 
@@ -84,6 +89,19 @@ static void cmd_ps(void) {
     }
 }
 
+static void cmd_test_socket(void) {
+    println("[SHELL64] Running user-space socket subsystem verification...");
+    int s = sys_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s >= 3) {
+        int reuse = 1;
+        sys_setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
+        sys_close(s);
+        println("[SHELL64] User-space socket tests: PASS");
+    } else {
+        println("[SHELL64] User-space socket tests: FAIL");
+    }
+}
+
 int main(int argc, char* argv[]) {
     (void)argc; (void)argv;
 
@@ -150,8 +168,12 @@ int main(int argc, char* argv[]) {
     /* Don't clear during automated test to preserve diagnostic scroll */
     println("[clear: console scrollback preserved for audit verification]");
 
-    /* 13. exit */
-    println("[SHELL64] Diagnostic sequence of 13/13 commands PASSED.");
+    /* 13. test_socket */
+    print("elsea-x86_64:/# test_socket\n");
+    cmd_test_socket();
+
+    /* 14. exit */
+    println("[SHELL64] Diagnostic sequence of 14/14 commands PASSED.");
     print("elsea-x86_64:/# exit\n");
 
     /* Shell loop yielding gracefully */

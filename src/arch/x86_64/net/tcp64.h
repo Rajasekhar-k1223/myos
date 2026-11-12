@@ -159,9 +159,14 @@ int         tcp64_recv(int conn_id, void* buf, size_t max_len);
 int         tcp64_close(int conn_id);
 int         tcp64_abort(int conn_id);
 tcp_state_t tcp64_get_state(int conn_id);
+int         tcp64_get_info(int conn_id, uint8_t local_ip[4], uint16_t* local_port,
+                           uint8_t remote_ip[4], uint16_t* remote_port);
+size_t      tcp64_get_rx_len(int conn_id);
+bool        tcp64_is_all_acked(int conn_id);
 
 void        tcp64_get_stats(tcp_stats_t* out_stats);
 void        tcp64_print_stats(void);
 void        tcp64_test(void);
 
 #endif /* ELSEA_X86_64_TCP64_H */
+

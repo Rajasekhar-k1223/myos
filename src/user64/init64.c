@@ -57,8 +57,32 @@ int main(int argc, char* argv[]) {
     int sec_pid = sys_exec("/bin/test_gfx_sec64.elf");
     if (sec_pid > 0) {
         int sec_status = 0;
-        sys_wait(sec_pid, &sec_status);
+        while (sys_wait(sec_pid, &sec_status) == -11) {
+            sys_sleep(50);
+        }
         printf("[INIT64] Graphics Service Security Audit finished with exit code %d\n", sec_status);
+    }
+
+    /* Run Socket Subsystem User-Space Test Suite in Ring 3 */
+    printf("[INIT64] Launching User-Space Socket Verification (/bin/test_socket64.elf)...\n");
+    int sock_pid = sys_exec("/bin/test_socket64.elf");
+    if (sock_pid > 0) {
+        int sock_status = 0;
+        while (sys_wait(sock_pid, &sock_status) == -11) {
+            sys_sleep(50);
+        }
+        printf("[INIT64] User-Space Socket Verification finished with exit code %d\n", sock_status);
+    }
+
+    /* Run Diagnostic Shell in Ring 3 */
+    printf("[INIT64] Launching Diagnostic Shell (/bin/sh64.elf)...\n");
+    int sh_pid = sys_exec("/bin/sh64.elf");
+    if (sh_pid > 0) {
+        int sh_status = 0;
+        while (sys_wait(sh_pid, &sh_status) == -11) {
+            sys_sleep(50);
+        }
+        printf("[INIT64] Diagnostic Shell finished with exit code %d\n", sh_status);
     }
 
     /* Spawn native graphical desktop */

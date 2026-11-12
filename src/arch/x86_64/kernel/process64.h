@@ -22,7 +22,9 @@ typedef enum {
 
 typedef struct {
     bool used;
+    bool is_socket;
     int vfs_fd;
+    int socket_id;
     uint32_t flags;
 } proc_fd_t;
 

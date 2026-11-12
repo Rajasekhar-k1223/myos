@@ -70,6 +70,39 @@ tcp_state_t tcp64_get_state(int conn_id) {
     return st;
 }
 
+int tcp64_get_info(int conn_id, uint8_t local_ip[4], uint16_t* local_port,
+                   uint8_t remote_ip[4], uint16_t* remote_port) {
+    if (conn_id < 0 || conn_id >= TCP_MAX_CONNS) return -1;
+    uint64_t flags = spinlock64_acquire_irqsave(&s_tcp_lock);
+    tcp_conn_t* c = &s_conns[conn_id];
+    if (!c->in_use) {
+        spinlock64_release_irqrestore(&s_tcp_lock, flags);
+        return -1;
+    }
+    if (local_ip) memcpy(local_ip, c->local_ip, 4);
+    if (local_port) *local_port = c->local_port;
+    if (remote_ip) memcpy(remote_ip, c->remote_ip, 4);
+    if (remote_port) *remote_port = c->remote_port;
+    spinlock64_release_irqrestore(&s_tcp_lock, flags);
+    return 0;
+}
+
+size_t tcp64_get_rx_len(int conn_id) {
+    if (conn_id < 0 || conn_id >= TCP_MAX_CONNS) return 0;
+    uint64_t flags = spinlock64_acquire_irqsave(&s_tcp_lock);
+    size_t len = s_conns[conn_id].in_use ? s_conns[conn_id].rx_len : 0;
+    spinlock64_release_irqrestore(&s_tcp_lock, flags);
+    return len;
+}
+
+bool tcp64_is_all_acked(int conn_id) {
+    if (conn_id < 0 || conn_id >= TCP_MAX_CONNS) return false;
+    uint64_t flags = spinlock64_acquire_irqsave(&s_tcp_lock);
+    bool ok = s_conns[conn_id].in_use && (s_conns[conn_id].snd_una == s_conns[conn_id].snd_nxt);
+    spinlock64_release_irqrestore(&s_tcp_lock, flags);
+    return ok;
+}
+
 /* ──────────────────────────────────────────────────────────────────────────
    TCP Checksum Engine (IPv4 Pseudo-Header Summation)
    ────────────────────────────────────────────────────────────────────────── */

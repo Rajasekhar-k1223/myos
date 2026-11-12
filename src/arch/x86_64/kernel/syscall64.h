@@ -31,6 +31,23 @@
 #define SYS_GFX_PRESENT 22
 #define SYS_GET_EVENT 23
 
+/* Sockets API Syscalls (Sprint 6 Phase 7) */
+#define SYS_SOCKET        24
+#define SYS_BIND          25
+#define SYS_LISTEN        26
+#define SYS_ACCEPT        27
+#define SYS_CONNECT       28
+#define SYS_SEND          29
+#define SYS_RECV          30
+#define SYS_SENDTO        31
+#define SYS_RECVFROM      32
+#define SYS_SHUTDOWN      33
+#define SYS_GETSOCKNAME   34
+#define SYS_GETPEERNAME   35
+#define SYS_GETSOCKOPT    36
+#define SYS_SETSOCKOPT    37
+#define SYS_POLL          38
+
 #include "../drivers/gfx64.h"
 #include "../drivers/ps2_64.h"
 #include "../input/input64.h"

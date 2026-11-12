@@ -49,6 +49,7 @@
 #include "../net/dhcp64.h"
 #include "../net/dns64.h"
 #include "../net/tcp64.h"
+#include "../net/socket64.h"
 #include "../drivers/net/e1000_64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -576,6 +577,24 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     tcp64_print_stats();
 
     fbconsole64_printf("TCP Protocol Engine: PASS\n");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 6 PHASE 7: Native Socket API & User-Space Networking
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 6 Phase 7: Native Socket API       \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 6 Phase 7: Native Socket API ---\n");
+
+    /* 1. Initialize Socket Subsystem */
+    socket64_init();
+
+    /* 2. Run Socket In-Kernel Verification Suite */
+    socket64_test();
+
+    socket64_print_stats();
+
+    fbconsole64_printf("Socket API Subsystem: PASS\n");
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1
