@@ -1,6 +1,7 @@
 #include "netif64.h"
 #include "../cpu/spinlock64.h"
 #include "../drivers/serial64.h"
+#include "../kernel/scheduler64.h"
 #include <string.h>
 
 static netif_t      s_interfaces[NETIF_MAX];
@@ -29,9 +30,18 @@ netif_t* netif_add(const char* name, net_device_t* dev,
     netif_t* nif = &s_interfaces[s_interface_count++];
     strncpy(nif->name, name, sizeof(nif->name) - 1);
     nif->device = dev;
-    if (ip)   memcpy(nif->ip_addr, ip, 4);
-    if (mask) memcpy(nif->netmask, mask, 4);
-    if (gw)   memcpy(nif->gateway, gw, 4);
+    if (ip) {
+        memcpy(nif->ip_addr, ip, 4);
+        memcpy(nif->static_ip, ip, 4);
+    }
+    if (mask) {
+        memcpy(nif->netmask, mask, 4);
+        memcpy(nif->static_netmask, mask, 4);
+    }
+    if (gw) {
+        memcpy(nif->gateway, gw, 4);
+        memcpy(nif->static_gateway, gw, 4);
+    }
     nif->is_up = true;
 
     spinlock64_release_irqrestore(&s_netif_lock, flags);
@@ -97,6 +107,69 @@ int netif_set_up(netif_t* nif, bool up) {
     uint64_t flags = spinlock64_acquire_irqsave(&s_netif_lock);
     nif->is_up = up;
     spinlock64_release_irqrestore(&s_netif_lock, flags);
+    return 0;
+}
+
+int netif_apply_dhcp(netif_t* nif, const uint8_t ip[4], const uint8_t mask[4],
+                     const uint8_t gw[4], const uint8_t dns[4], const uint8_t server_ip[4],
+                     uint32_t lease_sec) {
+    if (!nif || !ip) return -1;
+
+    uint64_t flags = spinlock64_acquire_irqsave(&s_netif_lock);
+
+    /* Atomic assignment of all DHCP parameters */
+    memcpy(nif->ip_addr, ip, 4);
+    if (mask) memcpy(nif->netmask, mask, 4);
+    if (gw)   memcpy(nif->gateway, gw, 4);
+    if (dns)  memcpy(nif->dns_servers[0], dns, 4);
+    if (server_ip) memcpy(nif->dhcp_server, server_ip, 4);
+
+    nif->dhcp_enabled = true;
+    nif->dhcp_state = DHCP_STATE_BOUND;
+    nif->lease_duration_sec = lease_sec;
+    nif->lease_acquired_tick = scheduler64_get_ticks();
+    nif->lease_t1_tick = nif->lease_acquired_tick + ((uint64_t)lease_sec / 2) * 100;
+    nif->lease_t2_tick = nif->lease_acquired_tick + ((uint64_t)lease_sec * 7 / 8) * 100;
+    nif->lease_expire_tick = nif->lease_acquired_tick + ((uint64_t)lease_sec) * 100;
+
+    spinlock64_release_irqrestore(&s_netif_lock, flags);
+
+    serial64_printf("[NETIF] Applied DHCP configuration to '%s':\n", nif->name);
+    serial64_printf("        IP: %u.%u.%u.%u, Mask: %u.%u.%u.%u, GW: %u.%u.%u.%u\n",
+                    nif->ip_addr[0], nif->ip_addr[1], nif->ip_addr[2], nif->ip_addr[3],
+                    nif->netmask[0], nif->netmask[1], nif->netmask[2], nif->netmask[3],
+                    nif->gateway[0], nif->gateway[1], nif->gateway[2], nif->gateway[3]);
+    if (dns) {
+        serial64_printf("        DNS: %u.%u.%u.%u, Lease: %u sec\n",
+                        nif->dns_servers[0][0], nif->dns_servers[0][1],
+                        nif->dns_servers[0][2], nif->dns_servers[0][3], lease_sec);
+    }
+    return 0;
+}
+
+int netif_apply_static_fallback(netif_t* nif) {
+    if (!nif) return -1;
+
+    uint64_t flags = spinlock64_acquire_irqsave(&s_netif_lock);
+
+    /* Atomic restoration of static fallback */
+    memcpy(nif->ip_addr, nif->static_ip, 4);
+    memcpy(nif->netmask, nif->static_netmask, 4);
+    memcpy(nif->gateway, nif->static_gateway, 4);
+    memcpy(nif->dns_servers[0], nif->static_dns, 4);
+
+    nif->dhcp_enabled = false;
+    nif->dhcp_state = DHCP_STATE_DISABLED;
+    nif->lease_duration_sec = 0;
+    nif->lease_acquired_tick = 0;
+    nif->lease_t1_tick = 0;
+    nif->lease_t2_tick = 0;
+    nif->lease_expire_tick = 0;
+
+    spinlock64_release_irqrestore(&s_netif_lock, flags);
+
+    serial64_printf("[NETIF] Reverted '%s' to static fallback (IP: %u.%u.%u.%u)\n",
+                    nif->name, nif->ip_addr[0], nif->ip_addr[1], nif->ip_addr[2], nif->ip_addr[3]);
     return 0;
 }
 

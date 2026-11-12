@@ -45,6 +45,8 @@
 #include "../net/arp64.h"
 #include "../net/ipv4_64.h"
 #include "../net/icmp64.h"
+#include "../net/udp64.h"
+#include "../net/dhcp64.h"
 #include "../drivers/net/e1000_64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -515,6 +517,27 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     icmp64_print_stats();
 
     fbconsole64_printf("IPv4 & ICMP Engines: PASS (ping loopback & 10.0.2.2)\n");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 6 PHASE 4: Native UDP Protocol Engine & DHCP Client
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 6 Phase 4: UDP Protocol Engine & DHCP\n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 6 Phase 4: UDP Protocol Engine & DHCP Client ---\n");
+
+    /* 1. Initialize UDP Protocol Engine and DHCP Client */
+    udp64_init();
+    dhcp64_init();
+
+    /* 2. Run UDP & DHCP In-Kernel Self-Tests */
+    udp64_test();
+    dhcp64_test();
+
+    udp64_print_stats();
+    dhcp64_print_stats();
+
+    fbconsole64_printf("UDP Engine & DHCP Client: PASS\n");
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1

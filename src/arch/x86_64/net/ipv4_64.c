@@ -3,6 +3,7 @@
 #include "arp64.h"
 #include "netif64.h"
 #include "icmp64.h"
+#include "udp64.h"
 #include "net_endian64.h"
 #include "../cpu/spinlock64.h"
 #include "../drivers/serial64.h"
@@ -136,6 +137,14 @@ int ipv4_receive(net_device_t* dev, const uint8_t* payload, size_t len) {
             return icmp64_receive(dev, hdr->src_ip, ip_payload, ip_payload_len);
         }
 
+        case IPV4_PROTO_UDP: {
+            flags = spinlock64_acquire_irqsave(&s_ip_lock);
+            s_ip_stats.rx_udp++;
+            spinlock64_release_irqrestore(&s_ip_lock, flags);
+
+            return udp64_receive(dev, hdr->src_ip, hdr->dst_ip, ip_payload, ip_payload_len);
+        }
+
         default: {
             flags = spinlock64_acquire_irqsave(&s_ip_lock);
             s_ip_stats.rx_unsupported_proto++;
@@ -147,8 +156,8 @@ int ipv4_receive(net_device_t* dev, const uint8_t* payload, size_t len) {
     }
 }
 
-int ipv4_send(net_device_t* dev, const uint8_t dst_ip[4],
-              uint8_t protocol, const void* payload, size_t payload_len) {
+int ipv4_send_ex(net_device_t* dev, const uint8_t src_ip[4], const uint8_t dst_ip[4],
+                   uint8_t protocol, const void* payload, size_t payload_len) {
     if (!dst_ip || !payload) return -1;
 
     netif_t* nif = dev ? netif_get_by_device(dev) : netif_get_default();
@@ -157,6 +166,9 @@ int ipv4_send(net_device_t* dev, const uint8_t dst_ip[4],
         return -1;
     }
     dev = nif->device;
+
+    static const uint8_t ZERO_IP[4] = {0, 0, 0, 0};
+    const uint8_t* actual_src = src_ip ? src_ip : (nif ? nif->ip_addr : ZERO_IP);
 
     /* MTU validation */
     size_t total_len = IPV4_MIN_HLEN + payload_len;
@@ -180,7 +192,7 @@ int ipv4_send(net_device_t* dev, const uint8_t dst_ip[4],
         hdr->ttl = IPV4_DEFAULT_TTL;
         hdr->protocol = protocol;
         hdr->checksum = 0;
-        memcpy(hdr->src_ip, nif->ip_addr, 4);
+        memcpy(hdr->src_ip, actual_src, 4);
         memcpy(hdr->dst_ip, dst_ip, 4);
         hdr->checksum = ipv4_calculate_checksum(hdr, IPV4_MIN_HLEN);
         memcpy(loop_buf + IPV4_MIN_HLEN, payload, payload_len);
@@ -194,26 +206,34 @@ int ipv4_send(net_device_t* dev, const uint8_t dst_ip[4],
         return ipv4_receive(dev, loop_buf, total_len);
     }
 
-    /* Routing & Next-Hop Selection (Section 4):
-       - If destination is in local subnet: next hop is dst_ip
-       - If destination is outside local subnet: next hop is nif->gateway
-    */
-    const uint8_t* next_hop_ip = dst_ip;
-    if (!netif_is_same_subnet(nif, dst_ip)) {
-        next_hop_ip = nif->gateway;
-    }
-
-    /* Resolve Next-Hop MAC address via ARP */
+    static const uint8_t IP_BCAST[4] = {255, 255, 255, 255};
+    static const uint8_t ETH_BCAST[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
     uint8_t next_hop_mac[6];
-    int arp_res = arp64_resolve(dev, next_hop_ip, next_hop_mac);
-    if (arp_res != 0) {
-        uint64_t flags = spinlock64_acquire_irqsave(&s_ip_lock);
-        s_ip_stats.tx_arp_unresolved++;
-        spinlock64_release_irqrestore(&s_ip_lock, flags);
 
-        serial64_printf("[IPV4] Next-hop MAC unresolved for %u.%u.%u.%u (ARP requested)\n",
-                        next_hop_ip[0], next_hop_ip[1], next_hop_ip[2], next_hop_ip[3]);
-        return -1;
+    /* Broadcast destination handling: direct Ethernet broadcast without ARP */
+    if (memcmp(dst_ip, IP_BCAST, 4) == 0) {
+        memcpy(next_hop_mac, ETH_BCAST, 6);
+    } else {
+        /* Routing & Next-Hop Selection:
+           - If destination is in local subnet: next hop is dst_ip
+           - If destination is outside local subnet: next hop is nif->gateway
+        */
+        const uint8_t* next_hop_ip = dst_ip;
+        if (!netif_is_same_subnet(nif, dst_ip)) {
+            next_hop_ip = nif->gateway;
+        }
+
+        /* Resolve Next-Hop MAC address via ARP */
+        int arp_res = arp64_resolve(dev, next_hop_ip, next_hop_mac);
+        if (arp_res != 0) {
+            uint64_t flags = spinlock64_acquire_irqsave(&s_ip_lock);
+            s_ip_stats.tx_arp_unresolved++;
+            spinlock64_release_irqrestore(&s_ip_lock, flags);
+
+            serial64_printf("[IPV4] Next-hop MAC unresolved for %u.%u.%u.%u (ARP requested)\n",
+                            next_hop_ip[0], next_hop_ip[1], next_hop_ip[2], next_hop_ip[3]);
+            return -1;
+        }
     }
 
     /* Construct IPv4 Packet Buffer */
@@ -227,7 +247,7 @@ int ipv4_send(net_device_t* dev, const uint8_t dst_ip[4],
     hdr->ttl = IPV4_DEFAULT_TTL;
     hdr->protocol = protocol;
     hdr->checksum = 0;
-    memcpy(hdr->src_ip, nif->ip_addr, 4);
+    memcpy(hdr->src_ip, actual_src, 4);
     memcpy(hdr->dst_ip, dst_ip, 4);
     hdr->checksum = ipv4_calculate_checksum(hdr, IPV4_MIN_HLEN);
 
@@ -248,6 +268,11 @@ int ipv4_send(net_device_t* dev, const uint8_t dst_ip[4],
     return eth_res;
 }
 
+int ipv4_send(net_device_t* dev, const uint8_t dst_ip[4],
+              uint8_t protocol, const void* payload, size_t payload_len) {
+    return ipv4_send_ex(dev, NULL, dst_ip, protocol, payload, payload_len);
+}
+
 void ipv4_get_stats(ipv4_stats_t* out_stats) {
     if (!out_stats) return;
     uint64_t flags = spinlock64_acquire_irqsave(&s_ip_lock);
@@ -266,8 +291,8 @@ void ipv4_print_stats(void) {
                     (uint32_t)s.rx_malformed, (uint32_t)s.rx_bad_checksum,
                     (uint32_t)s.rx_bad_version, (uint32_t)s.rx_bad_length,
                     (uint32_t)s.rx_bad_dest, (uint32_t)s.rx_bad_ttl);
-    serial64_printf("       Protocols: ICMP=%u, unsupported=%u, fragments_dropped=%u\n",
-                    (uint32_t)s.rx_icmp, (uint32_t)s.rx_unsupported_proto,
+    serial64_printf("       Protocols: ICMP=%u, UDP=%u, unsupported=%u, fragments_dropped=%u\n",
+                    (uint32_t)s.rx_icmp, (uint32_t)s.rx_udp, (uint32_t)s.rx_unsupported_proto,
                     (uint32_t)s.rx_fragments_dropped);
     serial64_printf("       TX Drops: arp_unresolved=%u, tx_dropped=%u\n",
                     (uint32_t)s.tx_arp_unresolved, (uint32_t)s.tx_dropped);

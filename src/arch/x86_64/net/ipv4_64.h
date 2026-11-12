@@ -47,6 +47,7 @@ typedef struct {
     uint64_t rx_bad_ttl;
     uint64_t rx_fragments_dropped;
     uint64_t rx_icmp;
+    uint64_t rx_udp;
     uint64_t rx_unsupported_proto;
     uint64_t tx_arp_unresolved;
     uint64_t tx_dropped;
@@ -57,6 +58,8 @@ uint16_t ipv4_calculate_checksum(const void* data, size_t len);
 int      ipv4_receive(net_device_t* dev, const uint8_t* payload, size_t len);
 int      ipv4_send(net_device_t* dev, const uint8_t dst_ip[4],
                    uint8_t protocol, const void* payload, size_t payload_len);
+int      ipv4_send_ex(net_device_t* dev, const uint8_t src_ip[4], const uint8_t dst_ip[4],
+                      uint8_t protocol, const void* payload, size_t payload_len);
 void     ipv4_get_stats(ipv4_stats_t* out_stats);
 void     ipv4_print_stats(void);
 void     ipv4_test(void);
