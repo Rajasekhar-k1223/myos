@@ -31,6 +31,34 @@ int net_device_register(net_device_t* dev) {
     return 0;
 }
 
+int net_device_unregister(net_device_t* dev) {
+    if (!dev) return -1;
+
+    uint64_t flags = spinlock64_acquire_irqsave(&s_registry_lock);
+    int found_idx = -1;
+    for (uint32_t i = 0; i < s_device_count; i++) {
+        if (s_devices[i] == dev) {
+            found_idx = (int)i;
+            break;
+        }
+    }
+
+    if (found_idx < 0) {
+        spinlock64_release_irqrestore(&s_registry_lock, flags);
+        return -1;
+    }
+
+    /* Shift remaining devices */
+    for (uint32_t i = (uint32_t)found_idx; i + 1 < s_device_count; i++) {
+        s_devices[i] = s_devices[i + 1];
+    }
+    s_devices[--s_device_count] = NULL;
+
+    spinlock64_release_irqrestore(&s_registry_lock, flags);
+    serial64_printf("[NET_DEV] Unregistered network device '%s'\n", dev->name);
+    return 0;
+}
+
 net_device_t* net_device_get_default(void) {
     uint64_t flags = spinlock64_acquire_irqsave(&s_registry_lock);
     net_device_t* dev = (s_device_count > 0) ? s_devices[0] : NULL;
@@ -119,6 +147,14 @@ void net_device_test(void) {
         return;
     }
     serial64_print("[NET_DEV-TEST] Subtest 3 (Mock Transmit & Counters): PASS\n");
+
+    /* Subtest 4: Device Unregistration & Cleanup */
+    int unreg_res = net_device_unregister(&mock_dev);
+    if (unreg_res != 0 || net_device_count() != count_before) {
+        serial64_print("[NET_DEV-TEST] FAIL: Unregister mock device failed!\n");
+        return;
+    }
+    serial64_print("[NET_DEV-TEST] Subtest 4 (Device Unregistration): PASS\n");
 
     serial64_print("[NET_DEV-TEST] ALL NET_DEVICE TESTS PASSED.\n");
 }

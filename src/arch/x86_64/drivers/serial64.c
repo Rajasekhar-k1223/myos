@@ -47,6 +47,14 @@ void serial64_print_mac(const uint8_t mac[6]) {
     }
 }
 
+void serial64_print_ip(const uint8_t ip[4]) {
+    if (!ip) return;
+    for (int i = 0; i < 4; i++) {
+        serial64_print_dec((uint64_t)ip[i]);
+        if (i < 3) serial64_putc('.');
+    }
+}
+
 void serial64_print_dec(uint64_t val) {
     char buf[32];
     int idx = 0;
@@ -82,6 +90,11 @@ void serial64_printf(const char* fmt, ...) {
                 fmt += 2;
                 uint8_t b = (uint8_t)va_arg(args, unsigned int);
                 serial64_print_hex_byte(b);
+            } else if (*fmt == '0' && *(fmt + 1) == '2' && (*(fmt + 2) == 'u' || *(fmt + 2) == 'd')) {
+                fmt += 2;
+                uint64_t v = va_arg(args, uint64_t);
+                if (v < 10) serial64_putc('0');
+                serial64_print_dec(v);
             } else if (*fmt == '0' && *(fmt + 1) == '4' && *(fmt + 2) == 'x') {
                 fmt += 2;
                 uint16_t w = (uint16_t)va_arg(args, unsigned int);

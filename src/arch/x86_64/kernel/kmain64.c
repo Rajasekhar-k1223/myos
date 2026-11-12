@@ -40,6 +40,9 @@
 #include "deferred_work64.h"
 #include "../net/net_buf.h"
 #include "../net/net_device.h"
+#include "../net/netif64.h"
+#include "../net/ethernet64.h"
+#include "../net/arp64.h"
 #include "../drivers/net/e1000_64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -458,6 +461,38 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
         serial64_print("[E1000] Controller not detected or failed to initialize.\n");
         fbconsole64_printf("Ethernet NIC: NOT PRESENT\n");
     }
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 6 PHASE 2: Native Ethernet Layer 2 & ARP Protocol Engine
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 6 Phase 2: Ethernet Layer & ARP   \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 6 Phase 2: Ethernet L2 & ARP Engine ---\n");
+
+    /* 1. Initialize Network Interface Subsystem & Bind eth0 */
+    netif_init();
+    net_device_t* eth0_dev = net_device_get_default();
+    if (eth0_dev) {
+        static const uint8_t ip[4]   = {10, 0, 2, 15};
+        static const uint8_t mask[4] = {255, 255, 255, 0};
+        static const uint8_t gw[4]   = {10, 0, 2, 2};
+        netif_add("eth0", eth0_dev, ip, mask, gw);
+    }
+
+    /* 2. Initialize Ethernet Layer & ARP Protocol Engine */
+    ethernet64_init();
+    arp64_init();
+
+    /* 3. Register Ethernet Receive Handler on Network Device */
+    if (eth0_dev) {
+        net_device_set_rx_handler(eth0_dev, ethernet64_receive);
+    }
+
+    /* 4. Run Ethernet Layer & ARP Unit Tests */
+    ethernet64_test();
+    arp64_test();
+    arp64_print_cache();
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1

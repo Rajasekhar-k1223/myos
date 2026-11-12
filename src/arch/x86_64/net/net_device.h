@@ -58,6 +58,7 @@ typedef struct net_device {
 } net_device_t;
 
 int           net_device_register(net_device_t* dev);
+int           net_device_unregister(net_device_t* dev);
 net_device_t* net_device_get_default(void);
 net_device_t* net_device_get_by_name(const char* name);
 uint32_t      net_device_count(void);

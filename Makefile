@@ -246,6 +246,9 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/drivers/net/e1000_64.c \
                   src/arch/x86_64/net/net_buf.c \
                   src/arch/x86_64/net/net_device.c \
+                  src/arch/x86_64/net/netif64.c \
+                  src/arch/x86_64/net/ethernet64.c \
+                  src/arch/x86_64/net/arp64.c \
                   src/arch/x86_64/kernel/deferred_work64.c \
                   src/arch/x86_64/storage/storage_ata64.c \
                   src/arch/x86_64/storage/partition64.c \

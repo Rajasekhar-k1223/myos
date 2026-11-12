@@ -6,6 +6,7 @@
 #include "../interrupts/idt64.h"
 #include "deferred_work64.h"
 #include "../net/net_device.h"
+#include "../net/arp64.h"
 #include <string.h>
 
 static volatile uint64_t g_uptime_ticks = 0;
@@ -115,6 +116,11 @@ void scheduler64_tick(registers64_t* regs) {
     net_device_t* default_net = net_device_get_default();
     if (default_net && default_net->ops.poll_rx) {
         default_net->ops.poll_rx(default_net);
+    }
+
+    /* Periodic ARP cache cleanup (every 1 second = 100 ticks) */
+    if ((g_uptime_ticks % 100) == 0) {
+        arp64_periodic();
     }
 
     /* Send EOI to active interrupt controller (APIC or PIC) */
