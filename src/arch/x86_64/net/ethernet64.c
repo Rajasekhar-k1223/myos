@@ -1,6 +1,7 @@
 #include "ethernet64.h"
 #include "net_endian64.h"
 #include "arp64.h"
+#include "ipv4_64.h"
 #include "../cpu/spinlock64.h"
 #include "../drivers/serial64.h"
 #include <string.h>
@@ -126,8 +127,7 @@ void ethernet64_receive(net_device_t* dev, const uint8_t* frame, size_t len) {
             s_eth_stats.rx_ipv4++;
             spinlock64_release_irqrestore(&s_eth_lock, flags);
 
-            serial64_printf("[ETH64] IPv4 frame received (%u payload bytes, reserved for Sprint 6 Phase 3)\n",
-                            (uint32_t)payload_len);
+            ipv4_receive(dev, payload, payload_len);
             break;
         }
 

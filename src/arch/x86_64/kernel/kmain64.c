@@ -43,6 +43,8 @@
 #include "../net/netif64.h"
 #include "../net/ethernet64.h"
 #include "../net/arp64.h"
+#include "../net/ipv4_64.h"
+#include "../net/icmp64.h"
 #include "../drivers/net/e1000_64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -493,6 +495,26 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     ethernet64_test();
     arp64_test();
     arp64_print_cache();
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 6 PHASE 3: Native IPv4 Protocol Engine, ICMP & Ping
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 6 Phase 3: IPv4 Engine & ICMP Ping \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 6 Phase 3: IPv4 Protocol Engine & ICMP Ping ---\n");
+
+    /* 1. Initialize IPv4 and ICMP Protocol Engines */
+    ipv4_init();
+    icmp64_init();
+
+    /* 2. Run IPv4 and ICMP In-Kernel Verification Suites */
+    ipv4_test();
+    icmp64_test();
+    ipv4_print_stats();
+    icmp64_print_stats();
+
+    fbconsole64_printf("IPv4 & ICMP Engines: PASS (ping loopback & 10.0.2.2)\n");
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1

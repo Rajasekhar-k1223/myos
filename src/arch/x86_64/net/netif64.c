@@ -113,6 +113,16 @@ bool netif_is_local_ip(const uint8_t ip[4]) {
     return false;
 }
 
+bool netif_is_same_subnet(const netif_t* nif, const uint8_t ip[4]) {
+    if (!nif || !ip) return false;
+    for (int i = 0; i < 4; i++) {
+        if ((nif->ip_addr[i] & nif->netmask[i]) != (ip[i] & nif->netmask[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
 void netif_print_all(void) {
     uint64_t flags = spinlock64_acquire_irqsave(&s_netif_lock);
     serial64_printf("[NETIF] Active interfaces (%u total):\n", s_interface_count);
