@@ -7,6 +7,7 @@
 #include "../cpu/cpu64.h"
 #include "../drivers/serial64.h"
 #include "../kernel/scheduler64.h"
+#include "../crypto/crypto_prng64.h"
 #include <string.h>
 
 static tcp_stats_t  s_tcp_stats;
@@ -236,10 +237,10 @@ static int tcp_send_segment_locked(net_device_t* dev,
     return ipv4_send(dev, dst_ip, IPV4_PROTO_TCP, pkt, total_len);
 }
 
-/* Helper to generate initial sequence number (RFC 9293) */
-static uint32_t tcp_generate_isn(uint16_t lport, uint16_t rport) {
-    uint64_t ticks = scheduler64_get_ticks();
-    return (uint32_t)(ticks * 250000 + ((uint32_t)lport << 16) + rport + 0x454c5341);
+/* Helper to generate initial sequence number (RFC 6528 / RFC 9293) */
+static uint32_t tcp_generate_isn(const uint8_t src_ip[4], uint16_t lport,
+                                 const uint8_t dst_ip[4], uint16_t rport) {
+    return crypto_generate_isn(src_ip, lport, dst_ip, rport);
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -327,7 +328,7 @@ int tcp64_receive(net_device_t* dev, const uint8_t src_ip[4], const uint8_t dst_
                 child->remote_port = src_port;
                 child->irs = seq_num;
                 child->rcv_nxt = seq_num + 1;
-                child->iss = tcp_generate_isn(dst_port, src_port);
+                child->iss = tcp_generate_isn(dst_ip, dst_port, src_ip, src_port);
                 child->snd_una = child->iss;
                 child->snd_nxt = child->iss + 1;
                 child->snd_wnd = win;
@@ -628,7 +629,7 @@ int tcp64_connect(const uint8_t remote_ip[4], uint16_t remote_port, uint16_t loc
     if (s_next_ephemeral_port > 65000) s_next_ephemeral_port = 49152;
     conn->remote_port = remote_port;
 
-    conn->iss = tcp_generate_isn(conn->local_port, conn->remote_port);
+    conn->iss = tcp_generate_isn(conn->local_ip, conn->local_port, conn->remote_ip, conn->remote_port);
     conn->snd_una = conn->iss;
     conn->snd_nxt = conn->iss + 1;
     conn->state = TCP_STATE_SYN_SENT;

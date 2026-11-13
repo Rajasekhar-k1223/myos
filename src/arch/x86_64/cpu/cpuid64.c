@@ -47,6 +47,14 @@ void cpuid64_get_info(cpu64_info_t* info) {
     info->has_sse4_2 = (ecx & (1 << 20)) != 0;
     info->has_x2apic = (ecx & (1 << 21)) != 0;
     info->has_avx    = (ecx & (1 << 28)) != 0;
+    info->has_rdrand = (ecx & (1 << 30)) != 0;
+
+    /* Leaf 7: Structured Extended Features (subleaf 0) */
+    cpuid(0, &eax, &ebx, &ecx, &edx);
+    if (eax >= 7) {
+        cpuid(7, &eax, &ebx, &ecx, &edx);
+        info->has_rdseed = (ebx & (1 << 18)) != 0;
+    }
 
     /* Extended Leaf 0x80000000 */
     cpuid(0x80000000, &eax, &ebx, &ecx, &edx);
@@ -65,7 +73,7 @@ void cpuid64_print_summary(const cpu64_info_t* info) {
 
     serial64_printf("[CPU] Vendor: %s, Family: %d, Model: %d, Stepping: %d\n",
                     info->vendor, info->family, info->model, info->stepping);
-    serial64_printf("[CPU] Features: %s %s %s %s %s %s %s %s %s\n",
+    serial64_printf("[CPU] Features: %s %s %s %s %s %s %s %s %s %s %s\n",
                     info->has_cmov ? "CMOV" : "",
                     info->has_fpu  ? "FPU"  : "",
                     info->has_sse  ? "SSE"  : "",
@@ -73,6 +81,8 @@ void cpuid64_print_summary(const cpu64_info_t* info) {
                     info->has_sse3 ? "SSE3" : "",
                     info->has_sse4_2 ? "SSE4.2" : "",
                     info->has_avx  ? "AVX"  : "",
+                    info->has_rdrand ? "RDRAND" : "",
+                    info->has_rdseed ? "RDSEED" : "",
                     info->has_nx   ? "NX"   : "",
                     info->has_long_mode ? "LM" : "");
 

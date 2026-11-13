@@ -551,7 +551,8 @@ int dns_lookup_ex(const char* domain, const uint8_t server_ip[4], uint32_t timeo
     }
 
     uint8_t target_server[4];
-    if (server_ip) {
+    static const uint8_t ZERO[4] = {0, 0, 0, 0};
+    if (server_ip && memcmp(server_ip, ZERO, 4) != 0) {
         memcpy(target_server, server_ip, 4);
     } else {
         uint8_t sec[4];
@@ -559,7 +560,6 @@ int dns_lookup_ex(const char* domain, const uint8_t server_ip[4], uint32_t timeo
     }
 
     /* Check if target server is 0.0.0.0 */
-    static const uint8_t ZERO[4] = {0, 0, 0, 0};
     if (memcmp(target_server, ZERO, 4) == 0) {
         serial64_print("[DNS] Lookup failed: No DNS server configured\n");
         return -1;

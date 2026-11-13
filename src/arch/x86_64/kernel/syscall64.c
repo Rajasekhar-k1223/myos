@@ -48,6 +48,32 @@ static void resolve_path(const char* in_path, char* out_path, size_t out_len) {
     }
 }
 
+static inline bool is_valid_user_ptr(const void* ptr, size_t len, bool is_user_call) {
+    if (!ptr) return false;
+    uintptr_t addr = (uintptr_t)ptr;
+    if (is_user_call) {
+        if (addr < 0x1000) return false;
+        if (addr >= 0xFFFF800000000000ULL) return false;
+        if (addr + len < addr || addr + len >= 0xFFFF800000000000ULL) return false;
+    }
+    return true;
+}
+
+static int get_validated_socket_id(const process64_t* cur, int fd) {
+    if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
+        return -9; /* -EBADF */
+    }
+    int sock_id = cur->fds[fd].socket_id;
+    socket64_t* s = socket64_get(sock_id);
+    if (!s || !s->in_use) {
+        return -9; /* -EBADF */
+    }
+    if (cur->pid != 0 && s->owner_pid != cur->pid) {
+        return -13; /* -EACCES */
+    }
+    return sock_id;
+}
+
 void syscall64_handler(registers64_t* regs) {
     if (!regs) return;
 
@@ -742,8 +768,13 @@ void syscall64_handler(registers64_t* regs) {
             const struct sockaddr* u_addr = (const struct sockaddr*)regs->rsi;
             socklen_t addrlen = (socklen_t)regs->rdx;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9; /* -EBADF */
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
+                break;
+            }
+            if (!is_valid_user_ptr(u_addr, sizeof(struct sockaddr_in), is_user_call)) {
+                regs->rax = (uint64_t)-14; /* -EFAULT */
                 break;
             }
             if (addrlen < sizeof(struct sockaddr_in) || addrlen > 128) {
@@ -760,7 +791,7 @@ void syscall64_handler(registers64_t* regs) {
                 memcpy(&kaddr, u_addr, sizeof(struct sockaddr_in));
             }
 
-            int ret = socket64_bind(cur->fds[fd].socket_id, (struct sockaddr*)&kaddr, addrlen);
+            int ret = socket64_bind(sock_id, (struct sockaddr*)&kaddr, addrlen);
             regs->rax = (uint64_t)ret;
             break;
         }
@@ -769,11 +800,12 @@ void syscall64_handler(registers64_t* regs) {
             int fd = (int)regs->rdi;
             int backlog = (int)regs->rsi;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9; /* -EBADF */
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            int ret = socket64_listen(cur->fds[fd].socket_id, backlog);
+            int ret = socket64_listen(sock_id, backlog);
             regs->rax = (uint64_t)ret;
             break;
         }
@@ -783,8 +815,17 @@ void syscall64_handler(registers64_t* regs) {
             struct sockaddr* u_addr = (struct sockaddr*)regs->rsi;
             socklen_t* u_addrlen = (socklen_t*)regs->rdx;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9; /* -EBADF */
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
+                break;
+            }
+            if (u_addr && !is_valid_user_ptr(u_addr, sizeof(struct sockaddr_in), is_user_call)) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
+            if (u_addrlen && !is_valid_user_ptr(u_addrlen, sizeof(socklen_t), is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
 
@@ -803,7 +844,7 @@ void syscall64_handler(registers64_t* regs) {
             struct sockaddr_in kaddr;
             socklen_t kaddrlen = sizeof(kaddr);
 
-            int new_sock = socket64_accept(cur->fds[fd].socket_id, (struct sockaddr*)&kaddr, &kaddrlen);
+            int new_sock = socket64_accept(sock_id, (struct sockaddr*)&kaddr, &kaddrlen);
             if (new_sock < 0) {
                 regs->rax = (uint64_t)new_sock;
                 break;
@@ -844,8 +885,13 @@ void syscall64_handler(registers64_t* regs) {
             const struct sockaddr* u_addr = (const struct sockaddr*)regs->rsi;
             socklen_t addrlen = (socklen_t)regs->rdx;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9; /* -EBADF */
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
+                break;
+            }
+            if (!is_valid_user_ptr(u_addr, sizeof(struct sockaddr_in), is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
             if (addrlen < sizeof(struct sockaddr_in) || addrlen > 128) {
@@ -863,7 +909,7 @@ void syscall64_handler(registers64_t* regs) {
                 memcpy(&kaddr, u_addr, sizeof(struct sockaddr_in));
             }
 
-            int ret = socket64_connect(cur->fds[fd].socket_id, (const struct sockaddr*)&kaddr, addrlen);
+            int ret = socket64_connect(sock_id, (const struct sockaddr*)&kaddr, addrlen);
             regs->rax = (uint64_t)ret;
             break;
         }
@@ -874,12 +920,17 @@ void syscall64_handler(registers64_t* regs) {
             size_t count = (size_t)regs->rdx;
             int flags = (int)regs->r10;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            if (count > 0x1000000) {
+            if ((int64_t)count < 0 || count > 0x1000000) {
                 regs->rax = (uint64_t)-22;
+                break;
+            }
+            if (count > 0 && !is_valid_user_ptr(u_buf, count, is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
 
@@ -892,16 +943,16 @@ void syscall64_handler(registers64_t* regs) {
                 if (is_user_call) {
                     if (copy_from_user64(chunk, src, to_copy) != 0) {
                         regs->rax = (uint64_t)-14;
-                        return;
+                        break;
                     }
                 } else {
                     memcpy(chunk, src, to_copy);
                 }
-                int written = socket64_send(cur->fds[fd].socket_id, chunk, to_copy, flags);
+                int written = socket64_send(sock_id, chunk, to_copy, flags);
                 if (written < 0) {
                     if (total_written > 0) break;
                     regs->rax = (uint64_t)written;
-                    return;
+                    break;
                 }
                 total_written += written;
                 src += written;
@@ -918,18 +969,23 @@ void syscall64_handler(registers64_t* regs) {
             size_t count = (size_t)regs->rdx;
             int flags = (int)regs->r10;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            if (count > 0x1000000) {
+            if ((int64_t)count < 0 || count > 0x1000000) {
                 regs->rax = (uint64_t)-22;
+                break;
+            }
+            if (count > 0 && !is_valid_user_ptr(u_buf, count, is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
 
             char chunk[1024];
             size_t to_read = (count < sizeof(chunk)) ? count : sizeof(chunk);
-            int bytes = socket64_recv(cur->fds[fd].socket_id, chunk, to_read, flags);
+            int bytes = socket64_recv(sock_id, chunk, to_read, flags);
             if (bytes < 0) {
                 regs->rax = (uint64_t)bytes;
                 break;
@@ -938,7 +994,7 @@ void syscall64_handler(registers64_t* regs) {
                 if (is_user_call) {
                     if (copy_to_user64(u_buf, chunk, bytes) != 0) {
                         regs->rax = (uint64_t)-14;
-                        return;
+                        break;
                     }
                 } else {
                     memcpy(u_buf, chunk, bytes);
@@ -956,12 +1012,17 @@ void syscall64_handler(registers64_t* regs) {
             const struct sockaddr* u_dest = (const struct sockaddr*)regs->r8;
             socklen_t addrlen = (socklen_t)regs->r9;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            if (count > 65536) {
+            if ((int64_t)count < 0 || count > 65536) {
                 regs->rax = (uint64_t)-22;
+                break;
+            }
+            if (count > 0 && !is_valid_user_ptr(u_buf, count, is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
 
@@ -970,6 +1031,10 @@ void syscall64_handler(registers64_t* regs) {
             if (u_dest) {
                 if (addrlen < sizeof(struct sockaddr_in)) {
                     regs->rax = (uint64_t)-22;
+                    break;
+                }
+                if (!is_valid_user_ptr(u_dest, sizeof(struct sockaddr_in), is_user_call)) {
+                    regs->rax = (uint64_t)-14;
                     break;
                 }
                 if (is_user_call) {
@@ -997,7 +1062,7 @@ void syscall64_handler(registers64_t* regs) {
                 memcpy(kbuf, u_buf, count);
             }
 
-            int ret = socket64_sendto(cur->fds[fd].socket_id, kbuf, count, flags, pdest, addrlen);
+            int ret = socket64_sendto(sock_id, kbuf, count, flags, pdest, addrlen);
             regs->rax = (uint64_t)ret;
             break;
         }
@@ -1010,12 +1075,25 @@ void syscall64_handler(registers64_t* regs) {
             struct sockaddr* u_src = (struct sockaddr*)regs->r8;
             socklen_t* u_addrlen = (socklen_t*)regs->r9;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            if (count > 65536) {
+            if ((int64_t)count < 0 || count > 65536) {
                 regs->rax = (uint64_t)-22;
+                break;
+            }
+            if (count > 0 && !is_valid_user_ptr(u_buf, count, is_user_call)) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
+            if (u_src && !is_valid_user_ptr(u_src, sizeof(struct sockaddr_in), is_user_call)) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
+            if (u_addrlen && !is_valid_user_ptr(u_addrlen, sizeof(socklen_t), is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
 
@@ -1024,7 +1102,7 @@ void syscall64_handler(registers64_t* regs) {
             struct sockaddr_in ksrc;
             socklen_t ksrc_len = sizeof(ksrc);
 
-            int bytes = socket64_recvfrom(cur->fds[fd].socket_id, kbuf, to_read, flags,
+            int bytes = socket64_recvfrom(sock_id, kbuf, to_read, flags,
                                           u_src ? (struct sockaddr*)&ksrc : NULL,
                                           u_src ? &ksrc_len : NULL);
             if (bytes < 0) {
@@ -1036,7 +1114,7 @@ void syscall64_handler(registers64_t* regs) {
                 if (is_user_call) {
                     if (copy_to_user64(u_buf, kbuf, bytes) != 0) {
                         regs->rax = (uint64_t)-14;
-                        return;
+                        break;
                     }
                 } else {
                     memcpy(u_buf, kbuf, bytes);
@@ -1048,13 +1126,13 @@ void syscall64_handler(registers64_t* regs) {
                     socklen_t user_len = 0;
                     if (copy_from_user64(&user_len, u_addrlen, sizeof(socklen_t)) != 0) {
                         regs->rax = (uint64_t)-14;
-                        return;
+                        break;
                     }
                     size_t cplen = (user_len < ksrc_len) ? user_len : ksrc_len;
                     if (copy_to_user64(u_src, &ksrc, cplen) != 0 ||
                         copy_to_user64(u_addrlen, &ksrc_len, sizeof(socklen_t)) != 0) {
                         regs->rax = (uint64_t)-14;
-                        return;
+                        break;
                     }
                 } else {
                     size_t cplen = (*u_addrlen < ksrc_len) ? *u_addrlen : ksrc_len;
@@ -1070,11 +1148,12 @@ void syscall64_handler(registers64_t* regs) {
         case SYS_SHUTDOWN: {
             int fd = (int)regs->rdi;
             int how = (int)regs->rsi;
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            int ret = socket64_shutdown(cur->fds[fd].socket_id, how);
+            int ret = socket64_shutdown(sock_id, how);
             regs->rax = (uint64_t)ret;
             break;
         }
@@ -1084,18 +1163,20 @@ void syscall64_handler(registers64_t* regs) {
             struct sockaddr* u_addr = (struct sockaddr*)regs->rsi;
             socklen_t* u_addrlen = (socklen_t*)regs->rdx;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            if (!u_addr || !u_addrlen) {
+            if (!is_valid_user_ptr(u_addr, sizeof(struct sockaddr_in), is_user_call) ||
+                !is_valid_user_ptr(u_addrlen, sizeof(socklen_t), is_user_call)) {
                 regs->rax = (uint64_t)-14;
                 break;
             }
 
             struct sockaddr_in kaddr;
             socklen_t klen = sizeof(kaddr);
-            int ret = socket64_getsockname(cur->fds[fd].socket_id, (struct sockaddr*)&kaddr, &klen);
+            int ret = socket64_getsockname(sock_id, (struct sockaddr*)&kaddr, &klen);
             if (ret == 0) {
                 if (is_user_call) {
                     socklen_t ulen = 0;
@@ -1124,18 +1205,20 @@ void syscall64_handler(registers64_t* regs) {
             struct sockaddr* u_addr = (struct sockaddr*)regs->rsi;
             socklen_t* u_addrlen = (socklen_t*)regs->rdx;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            if (!u_addr || !u_addrlen) {
+            if (!is_valid_user_ptr(u_addr, sizeof(struct sockaddr_in), is_user_call) ||
+                !is_valid_user_ptr(u_addrlen, sizeof(socklen_t), is_user_call)) {
                 regs->rax = (uint64_t)-14;
                 break;
             }
 
             struct sockaddr_in kaddr;
             socklen_t klen = sizeof(kaddr);
-            int ret = socket64_getpeername(cur->fds[fd].socket_id, (struct sockaddr*)&kaddr, &klen);
+            int ret = socket64_getpeername(sock_id, (struct sockaddr*)&kaddr, &klen);
             if (ret == 0) {
                 if (is_user_call) {
                     socklen_t ulen = 0;
@@ -1166,11 +1249,13 @@ void syscall64_handler(registers64_t* regs) {
             void* u_optval = (void*)regs->r10;
             socklen_t* u_optlen = (socklen_t*)regs->r8;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            if (!u_optval || !u_optlen) {
+            if (!is_valid_user_ptr(u_optval, sizeof(int), is_user_call) ||
+                !is_valid_user_ptr(u_optlen, sizeof(socklen_t), is_user_call)) {
                 regs->rax = (uint64_t)-14;
                 break;
             }
@@ -1187,7 +1272,7 @@ void syscall64_handler(registers64_t* regs) {
                 if (*u_optlen < klen) klen = *u_optlen;
             }
 
-            int ret = socket64_getsockopt(cur->fds[fd].socket_id, level, optname, kopt, &klen);
+            int ret = socket64_getsockopt(sock_id, level, optname, kopt, &klen);
             if (ret == 0) {
                 if (is_user_call) {
                     if (copy_to_user64(u_optval, kopt, klen) != 0 ||
@@ -1211,11 +1296,12 @@ void syscall64_handler(registers64_t* regs) {
             const void* u_optval = (const void*)regs->r10;
             socklen_t optlen = (socklen_t)regs->r8;
 
-            if (fd < 3 || fd >= MAX_FD_PER_PROCESS || !cur || !cur->fds[fd].used || !cur->fds[fd].is_socket) {
-                regs->rax = (uint64_t)-9;
+            int sock_id = get_validated_socket_id(cur, fd);
+            if (sock_id < 0) {
+                regs->rax = (uint64_t)sock_id;
                 break;
             }
-            if (!u_optval || optlen > 64) {
+            if (!is_valid_user_ptr(u_optval, optlen, is_user_call) || optlen > 64) {
                 regs->rax = (uint64_t)-22;
                 break;
             }
@@ -1230,7 +1316,7 @@ void syscall64_handler(registers64_t* regs) {
                 memcpy(kopt, u_optval, optlen);
             }
 
-            int ret = socket64_setsockopt(cur->fds[fd].socket_id, level, optname, kopt, optlen);
+            int ret = socket64_setsockopt(sock_id, level, optname, kopt, optlen);
             regs->rax = (uint64_t)ret;
             break;
         }
@@ -1286,8 +1372,14 @@ void syscall64_handler(registers64_t* regs) {
                         continue;
                     }
 
+                    int sock_id = get_validated_socket_id(cur, fd);
+                    if (sock_id < 0) {
+                        kfds[i].revents = POLLNVAL;
+                        ready++;
+                        continue;
+                    }
                     short rev = 0;
-                    socket64_poll(cur->fds[fd].socket_id, kfds[i].events, &rev);
+                    socket64_poll(sock_id, kfds[i].events, &rev);
                     kfds[i].revents = rev;
                     if (rev != 0) ready++;
                 }
@@ -1322,6 +1414,14 @@ void syscall64_handler(registers64_t* regs) {
 
             if (!u_info) {
                 regs->rax = (uint64_t)-22; /* -EINVAL */
+                break;
+            }
+            if (!is_valid_user_ptr(u_info, sizeof(net_info_t), is_user_call)) {
+                regs->rax = (uint64_t)-14; /* -EFAULT */
+                break;
+            }
+            if (u_ifname && !is_valid_user_ptr(u_ifname, 1, is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
 
@@ -1400,6 +1500,10 @@ void syscall64_handler(registers64_t* regs) {
                 regs->rax = (uint64_t)-1; /* -EPERM */
                 break;
             }
+            if (!is_valid_user_ptr(u_cfg, sizeof(net_config_t), is_user_call)) {
+                regs->rax = (uint64_t)-14; /* -EFAULT */
+                break;
+            }
 
             net_config_t kcfg;
             if (is_user_call) {
@@ -1432,6 +1536,10 @@ void syscall64_handler(registers64_t* regs) {
             net_ping_req_t* u_req = (net_ping_req_t*)regs->rdi;
             if (!u_req) {
                 regs->rax = (uint64_t)-22;
+                break;
+            }
+            if (!is_valid_user_ptr(u_req, sizeof(net_ping_req_t), is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
 
@@ -1479,6 +1587,10 @@ void syscall64_handler(registers64_t* regs) {
                 regs->rax = (uint64_t)-22;
                 break;
             }
+            if (!is_valid_user_ptr(u_req, sizeof(net_dns_req_t), is_user_call)) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
 
             net_dns_req_t kreq;
             if (is_user_call) {
@@ -1523,6 +1635,10 @@ void syscall64_handler(registers64_t* regs) {
                 break;
             }
             if (max_conns > 32) max_conns = 32;
+            if (!is_valid_user_ptr(u_conns, max_conns * sizeof(net_conn_info_t), is_user_call)) {
+                regs->rax = (uint64_t)-14;
+                break;
+            }
 
             net_conn_info_t kconns[32];
             int count = socket64_get_connections(kconns, max_conns);
@@ -1547,6 +1663,10 @@ void syscall64_handler(registers64_t* regs) {
             /* Authorization check: UID must be 0 (root/administrator) */
             if (cur && cur->uid != 0) {
                 regs->rax = (uint64_t)-1; /* -EPERM */
+                break;
+            }
+            if (u_ifname && !is_valid_user_ptr(u_ifname, 1, is_user_call)) {
+                regs->rax = (uint64_t)-14;
                 break;
             }
 

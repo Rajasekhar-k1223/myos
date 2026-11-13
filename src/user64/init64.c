@@ -96,6 +96,17 @@ int main(int argc, char* argv[]) {
         printf("[INIT64] Network Manager Verification finished with exit code %d\n", netmgr_status);
     }
 
+    /* Run Network Security Verification in Ring 3 */
+    printf("[INIT64] Launching Network Security Verification (/bin/test_security64.elf)...\n");
+    int sec_net_pid = sys_exec("/bin/test_security64.elf");
+    if (sec_net_pid > 0) {
+        int sec_net_status = 0;
+        while (sys_wait(sec_net_pid, &sec_net_status) == -11) {
+            sys_sleep(50);
+        }
+        printf("[INIT64] Network Security Verification finished with exit code %d\n", sec_net_status);
+    }
+
     /* Run Diagnostic Shell in Ring 3 */
     printf("[INIT64] Launching Diagnostic Shell (/bin/sh64.elf)...\n");
     int sh_pid = sys_exec("/bin/sh64.elf");

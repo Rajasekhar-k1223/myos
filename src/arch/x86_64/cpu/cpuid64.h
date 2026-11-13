@@ -26,6 +26,8 @@ typedef struct {
     bool has_nx;
     bool has_1gb_pages;
     bool has_long_mode;
+    bool has_rdrand;
+    bool has_rdseed;
 } cpu64_info_t;
 
 void cpuid64_get_info(cpu64_info_t* info);

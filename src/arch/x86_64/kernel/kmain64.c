@@ -38,6 +38,7 @@
 #include "../storage/recovery64.h"
 #include "../input/input64.h"
 #include "deferred_work64.h"
+#include "../crypto/crypto_prng64.h"
 #include "../net/net_buf.h"
 #include "../net/net_device.h"
 #include "../net/netif64.h"
@@ -468,6 +469,9 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
         serial64_print("[E1000] Controller not detected or failed to initialize.\n");
         fbconsole64_printf("Ethernet NIC: NOT PRESENT\n");
     }
+
+    /* Initialize Cryptographic PRNG Subsystem (seeded with hardware RNG and MAC) */
+    crypto_prng_init();
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 6 PHASE 2: Native Ethernet Layer 2 & ARP Protocol Engine

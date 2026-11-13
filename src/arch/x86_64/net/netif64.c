@@ -136,6 +136,10 @@ int netif_apply_dhcp(netif_t* nif, const uint8_t ip[4], const uint8_t mask[4],
 
     spinlock64_release_irqrestore(&s_netif_lock, flags);
 
+    if (dns) {
+        dns64_set_server(dns, NULL);
+    }
+
     serial64_printf("[NETIF] Applied DHCP configuration to '%s':\n", nif->name);
     serial64_printf("        IP: %u.%u.%u.%u, Mask: %u.%u.%u.%u, GW: %u.%u.%u.%u\n",
                     nif->ip_addr[0], nif->ip_addr[1], nif->ip_addr[2], nif->ip_addr[3],
@@ -169,6 +173,8 @@ int netif_apply_static_fallback(netif_t* nif) {
     nif->lease_expire_tick = 0;
 
     spinlock64_release_irqrestore(&s_netif_lock, flags);
+
+    dns64_set_server(nif->static_dns, NULL);
 
     serial64_printf("[NETIF] Reverted '%s' to static fallback (IP: %u.%u.%u.%u)\n",
                     nif->name, nif->ip_addr[0], nif->ip_addr[1], nif->ip_addr[2], nif->ip_addr[3]);
@@ -239,7 +245,7 @@ int netif_validate_ipv4(const uint8_t ip[4], const uint8_t mask[4], const uint8_
     }
 
     /* 4. Primary DNS validation (if specified) */
-    if (dns1 && (dns1[0] != 0 || dns1[1] != 0 || dns1[2] != 0 || dns1[3] != 0)) {
+    if (dns1) {
         if (dns1[0] == 0 || dns1[0] == 127 || dns1[0] >= 224) return -1;
         if (dns1[0] == 255 && dns1[1] == 255 && dns1[2] == 255 && dns1[3] == 255) return -1;
     }
