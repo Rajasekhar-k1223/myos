@@ -18,6 +18,7 @@
 static spinlock64_t s_crypto_lock = {0};
 static bool         s_hw_rdrand_supported = false;
 static bool         s_hw_rdseed_supported = false;
+static entropy_source_tier_t s_entropy_tier = ENTROPY_SRC_UNINITIALIZED;
 static uint64_t     s_reseed_count = 0;
 
 /* SipHash-2-4 128-bit Secret Key for RFC 6528 ISN Generation */
@@ -54,16 +55,25 @@ bool crypto_prng_has_hardware_rng(void) {
     return s_hw_rdrand_supported || s_hw_rdseed_supported;
 }
 
+entropy_source_tier_t crypto_prng_get_entropy_tier(void) {
+    uint64_t flags = spinlock64_acquire_irqsave(&s_crypto_lock);
+    entropy_source_tier_t tier = s_entropy_tier;
+    spinlock64_release_irqrestore(&s_crypto_lock, flags);
+    return tier;
+}
+
 int crypto_prng_get_hardware_random64(uint64_t* out) {
     if (!out) return 0;
     if (s_hw_rdseed_supported) {
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 16; i++) {
             if (rdseed64_step(out)) return 1;
+            __asm__ volatile("pause");
         }
     }
     if (s_hw_rdrand_supported) {
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 16; i++) {
             if (rdrand64_step(out)) return 1;
+            __asm__ volatile("pause");
         }
     }
     return 0;
@@ -154,12 +164,28 @@ void crypto_prng_init(void) {
     s_isn_secret_k0 = s_pool[0] ^ s_pool[2];
     s_isn_secret_k1 = s_pool[1] ^ s_pool[3];
 
+    uint64_t hw_test = 0;
+    if (s_hw_rdseed_supported && crypto_prng_get_hardware_random64(&hw_test)) {
+        s_entropy_tier = ENTROPY_SRC_HW_RDSEED;
+    } else if (s_hw_rdrand_supported && crypto_prng_get_hardware_random64(&hw_test)) {
+        s_entropy_tier = ENTROPY_SRC_HW_RDRAND;
+    } else {
+        s_entropy_tier = ENTROPY_SRC_SW_FALLBACK;
+    }
+
     spinlock64_release_irqrestore(&s_crypto_lock, flags);
 
     serial64_printf("[CRYPTO-PRNG] Initialized cryptographic PRNG subsystem\n");
     serial64_printf("[CRYPTO-PRNG] Hardware RNG: RDRAND=%s, RDSEED=%s\n",
                     s_hw_rdrand_supported ? "YES" : "NO",
                     s_hw_rdseed_supported ? "YES" : "NO");
+    if (s_entropy_tier == ENTROPY_SRC_HW_RDSEED) {
+        serial64_printf("[CRYPTO-PRNG] Entropy Source: HARDWARE_TRNG (Intel/AMD RDSEED)\n");
+    } else if (s_entropy_tier == ENTROPY_SRC_HW_RDRAND) {
+        serial64_printf("[CRYPTO-PRNG] Entropy Source: HARDWARE_DRNG (Intel/AMD RDRAND)\n");
+    } else {
+        serial64_printf("[CRYPTO-PRNG] Entropy Source: SOFTWARE_FALLBACK (RDTSC/MAC/Ticks - NOT Production Safe)\n");
+    }
     serial64_printf("[CRYPTO-PRNG] RFC 6528 ISN Secret Key initialized successfully\n");
 }
 

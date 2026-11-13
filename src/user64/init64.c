@@ -107,6 +107,17 @@ int main(int argc, char* argv[]) {
         printf("[INIT64] Network Security Verification finished with exit code %d\n", sec_net_status);
     }
 
+    /* Run End-to-End Application Network Verification in Ring 3 */
+    printf("[INIT64] Launching End-to-End Network Verification (/bin/test_e2e_net64.elf)...\n");
+    int e2e_pid = sys_exec("/bin/test_e2e_net64.elf");
+    if (e2e_pid > 0) {
+        int e2e_status = 0;
+        while (sys_wait(e2e_pid, &e2e_status) == -11) {
+            sys_sleep(50);
+        }
+        printf("[INIT64] End-to-End Network Verification finished with exit code %d\n", e2e_status);
+    }
+
     /* Run Diagnostic Shell in Ring 3 */
     printf("[INIT64] Launching Diagnostic Shell (/bin/sh64.elf)...\n");
     int sh_pid = sys_exec("/bin/sh64.elf");

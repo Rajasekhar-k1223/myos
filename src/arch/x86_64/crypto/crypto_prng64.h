@@ -29,6 +29,16 @@ uint32_t crypto_generate_isn(const uint8_t src_ip[4], uint16_t src_port,
 void     crypto_prng_set_test_seed(uint32_t seed);
 void     crypto_prng_disable_test_seed(void);
 
+typedef enum {
+    ENTROPY_SRC_UNINITIALIZED = 0,
+    ENTROPY_SRC_HW_RDSEED = 1,
+    ENTROPY_SRC_HW_RDRAND = 2,
+    ENTROPY_SRC_SW_FALLBACK = 3
+} entropy_source_tier_t;
+
+/* Check active entropy source tier */
+entropy_source_tier_t crypto_prng_get_entropy_tier(void);
+
 /* Telemetry and status */
 void     crypto_prng_get_status(bool* hw_available, uint64_t* reseed_count);
 
