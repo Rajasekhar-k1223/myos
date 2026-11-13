@@ -20,13 +20,14 @@ static lv_obj_t* s_active_title_label = NULL;
 static lv_obj_t* s_clock_label = NULL;
 static lv_obj_t* s_launcher_popup = NULL;
 
-/* 6 Application Windows */
+/* 7 Application Windows */
 static elsea_window_t* s_win_terminal = NULL;
 static elsea_window_t* s_win_fileman  = NULL;
 static elsea_window_t* s_win_settings = NULL;
 static elsea_window_t* s_win_sysmon   = NULL;
 static elsea_window_t* s_win_about    = NULL;
 static elsea_window_t* s_win_netman   = NULL;
+static elsea_window_t* s_win_devmgr   = NULL;
 
 /* Keyboard group */
 static lv_group_t* s_kbd_group = NULL;
@@ -38,6 +39,7 @@ static void build_settings_content(lv_obj_t* parent);
 static void build_sysmon_content(lv_obj_t* parent);
 static void build_about_content(lv_obj_t* parent);
 static void build_netman_content(lv_obj_t* parent);
+static void build_devmgr_content(lv_obj_t* parent);
 static void netman_refresh_dashboard(void);
 static void toggle_window(elsea_window_t* win);
 
@@ -1151,6 +1153,128 @@ static void build_netman_content(lv_obj_t* parent) {
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
+   APPLICATION 7: NATIVE DEVICE MANAGER (DEVMGR64)
+   ────────────────────────────────────────────────────────────────────────── */
+
+static lv_obj_t* s_devmgr_tabview = NULL;
+static lv_obj_t* s_devmgr_table = NULL;
+static lv_obj_t* s_devmgr_res_lbl = NULL;
+static lv_obj_t* s_devmgr_summary_lbl = NULL;
+
+static void devmgr_refresh_data(void) {
+    if (!s_devmgr_table) return;
+
+    int total_devs = sys_dev_get_count();
+    if (total_devs <= 0) return;
+
+    /* Populate table */
+    lv_table_set_cell_value(s_devmgr_table, 0, 0, "ID");
+    lv_table_set_cell_value(s_devmgr_table, 0, 1, "NAME");
+    lv_table_set_cell_value(s_devmgr_table, 0, 2, "CLASS");
+    lv_table_set_cell_value(s_devmgr_table, 0, 3, "STATE");
+    lv_table_set_cell_value(s_devmgr_table, 0, 4, "DRIVER");
+    lv_table_set_cell_value(s_devmgr_table, 0, 5, "DESCRIPTION");
+
+    uint32_t active_count = 0;
+    uint32_t unbound_count = 0;
+
+    for (int i = 1; i <= total_devs && i <= 30; i++) {
+        dev_info_user_t info;
+        if (sys_dev_get_info((uint32_t)i, &info) == 0) {
+            char id_buf[8];
+            lv_snprintf(id_buf, sizeof(id_buf), "%d", info.device_id);
+            lv_table_set_cell_value(s_devmgr_table, i, 0, id_buf);
+            lv_table_set_cell_value(s_devmgr_table, i, 1, info.name);
+            lv_table_set_cell_value(s_devmgr_table, i, 2, dev_class_name(info.device_class));
+            lv_table_set_cell_value(s_devmgr_table, i, 3, dev_state_name(info.state));
+            lv_table_set_cell_value(s_devmgr_table, i, 4, info.driver_name);
+            lv_table_set_cell_value(s_devmgr_table, i, 5, info.description);
+
+            if (info.state == 6) active_count++;
+            if (!info.driver_bound) unbound_count++;
+        }
+    }
+
+    if (s_devmgr_summary_lbl) {
+        char sum_buf[256];
+        lv_snprintf(sum_buf, sizeof(sum_buf),
+                    "Hardware Inventory Summary:\n"
+                    "  Total Devices Registered: %d\n"
+                    "  Active & Operational:     %d\n"
+                    "  Unbound Hardware Nodes:   %d\n"
+                    "  Driver Matching Engine:   Native x86_64 Unified devmgr64 (PASS)",
+                    total_devs, active_count, unbound_count);
+        lv_label_set_text(s_devmgr_summary_lbl, sum_buf);
+    }
+}
+
+static void devmgr_refresh_btn_cb(lv_event_t* e) {
+    (void)e;
+    devmgr_refresh_data();
+}
+
+static void build_devmgr_content(lv_obj_t* parent) {
+    s_devmgr_tabview = lv_tabview_create(parent, LV_DIR_TOP, 34);
+    lv_obj_set_size(s_devmgr_tabview, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(s_devmgr_tabview, lv_color_hex(0x0F172A), 0);
+
+    lv_obj_t* tab_btns = lv_tabview_get_tab_btns(s_devmgr_tabview);
+    lv_obj_set_style_bg_color(tab_btns, lv_color_hex(0x1E293B), 0);
+    lv_obj_set_style_text_color(tab_btns, lv_color_hex(0xFFFFFF), 0);
+
+    lv_obj_t* t_devs = lv_tabview_add_tab(s_devmgr_tabview, "Device Tree");
+    lv_obj_t* t_res  = lv_tabview_add_tab(s_devmgr_tabview, "Resources");
+    lv_obj_t* t_diag = lv_tabview_add_tab(s_devmgr_tabview, "Diagnostics");
+
+    /* ── Tab 1: Device Tree Table ── */
+    s_devmgr_table = lv_table_create(t_devs);
+    lv_obj_set_size(s_devmgr_table, lv_pct(100), 380);
+    lv_obj_set_style_bg_color(s_devmgr_table, lv_color_hex(0x0B0F19), 0);
+    lv_obj_set_style_border_color(s_devmgr_table, lv_color_hex(0x1E293B), 0);
+    lv_obj_set_style_text_color(s_devmgr_table, lv_color_hex(0xFFFFFF), 0);
+
+    lv_table_set_col_width(s_devmgr_table, 0, 45);
+    lv_table_set_col_width(s_devmgr_table, 1, 95);
+    lv_table_set_col_width(s_devmgr_table, 2, 95);
+    lv_table_set_col_width(s_devmgr_table, 3, 140);
+    lv_table_set_col_width(s_devmgr_table, 4, 100);
+    lv_table_set_col_width(s_devmgr_table, 5, 260);
+
+    lv_obj_t* r_btn = lv_btn_create(t_devs);
+    lv_obj_set_size(r_btn, 140, 32);
+    lv_obj_align(r_btn, LV_ALIGN_BOTTOM_LEFT, 10, -6);
+    lv_obj_set_style_bg_color(r_btn, lv_color_hex(0x2563EB), 0);
+    lv_obj_t* r_lbl = lv_label_create(r_btn);
+    lv_label_set_text(r_lbl, "Refresh Hardware");
+    lv_obj_center(r_lbl);
+    lv_obj_add_event_cb(r_btn, devmgr_refresh_btn_cb, LV_EVENT_CLICKED, NULL);
+
+    /* ── Tab 2: Resources ── */
+    s_devmgr_res_lbl = lv_label_create(t_res);
+    lv_obj_set_style_text_color(s_devmgr_res_lbl, lv_color_hex(0xE2E8F0), 0);
+    lv_obj_align(s_devmgr_res_lbl, LV_ALIGN_TOP_LEFT, 10, 8);
+    lv_label_set_text(s_devmgr_res_lbl,
+                      "Hardware Resource Inventory (MMIO, IRQ, DMA, PCI BAR):\n"
+                      "--------------------------------------------------------------------------------\n"
+                      "  * Framebuffer VRAM:   Base 0xFD000000 | 1280x800x32 (Write-Combining)\n"
+                      "  * Local APIC MMIO:    Base 0xFEE00000 | Vector 0x40 (100 Hz Periodic)\n"
+                      "  * IOAPIC MMIO:        Base 0xFEC00000 | GSI Redirections Active\n"
+                      "  * PCI Express ECAM:   Base 0xE0000000 | Buses 0..255\n"
+                      "  * Intel e1000 NIC:    MMIO BAR0       | Circular Ring DMA (< 4 GiB)\n"
+                      "  * NVMe Storage HBA:   MMIO BAR0       | Admin / IO Queues Active\n"
+                      "  * AHCI SATA HBA:      MMIO BAR5       | Command List & PRDT DMA\n"
+                      "  * USB 3.0 xHCI HBA:   MMIO BAR0       | Ring Buffers & DCBAA DMA\n\n"
+                      "  Notice: Bus-master DMA operates without hardware IOMMU/VT-d isolation.");
+
+    /* ── Tab 3: Diagnostics ── */
+    s_devmgr_summary_lbl = lv_label_create(t_diag);
+    lv_obj_set_style_text_color(s_devmgr_summary_lbl, lv_color_hex(0x38BDF8), 0);
+    lv_obj_align(s_devmgr_summary_lbl, LV_ALIGN_TOP_LEFT, 10, 8);
+
+    devmgr_refresh_data();
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
    APPLICATION LAUNCHER & DOCK
    ────────────────────────────────────────────────────────────────────────── */
 
@@ -1176,8 +1300,8 @@ static void launch_app_cb(lv_event_t* e) {
 
 static void build_launcher_popup(void) {
     s_launcher_popup = lv_obj_create(lv_scr_act());
-    lv_obj_set_size(s_launcher_popup, 260, 310);
-    lv_obj_set_pos(s_launcher_popup, 8, 800 - 48 - 320);
+    lv_obj_set_size(s_launcher_popup, 260, 350);
+    lv_obj_set_pos(s_launcher_popup, 8, 800 - 48 - 360);
     lv_obj_set_style_bg_color(s_launcher_popup, lv_color_hex(0x0F172A), 0);
     lv_obj_set_style_border_color(s_launcher_popup, lv_color_hex(0x3B82F6), 0);
     lv_obj_set_style_border_width(s_launcher_popup, 1, 0);
@@ -1189,10 +1313,10 @@ static void build_launcher_popup(void) {
     lv_obj_set_style_text_color(l_lbl, lv_color_hex(0x38BDF8), 0);
     lv_obj_align(l_lbl, LV_ALIGN_TOP_MID, 0, 4);
 
-    const char* apps[] = {"Terminal (Console)", "File Manager (EXT2)", "System Settings", "System Monitor", "Network Manager", "About ELSEA OS"};
-    elsea_window_t* wins[] = {s_win_terminal, s_win_fileman, s_win_settings, s_win_sysmon, s_win_netman, s_win_about};
+    const char* apps[] = {"Terminal (Console)", "File Manager (EXT2)", "System Settings", "System Monitor", "Network Manager", "Device Manager", "About ELSEA OS"};
+    elsea_window_t* wins[] = {s_win_terminal, s_win_fileman, s_win_settings, s_win_sysmon, s_win_netman, s_win_devmgr, s_win_about};
 
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         lv_obj_t* btn = lv_btn_create(s_launcher_popup);
         lv_obj_set_size(btn, lv_pct(100), 32);
         lv_obj_set_pos(btn, 0, 32 + i * 38);
@@ -1272,14 +1396,14 @@ static void build_desktop_shell(void) {
     lv_obj_center(dm_lbl);
     lv_obj_add_event_cb(dock_menu_btn, app_launcher_btn_cb, LV_EVENT_CLICKED, NULL);
 
-    /* Dock Quick-launch icons for all 6 windows */
-    const char* quick_names[] = {"Terminal", "Files", "Settings", "SysMon", "Network", "About"};
-    elsea_window_t* quick_wins[] = {s_win_terminal, s_win_fileman, s_win_settings, s_win_sysmon, s_win_netman, s_win_about};
+    /* Dock Quick-launch icons for all 7 windows */
+    const char* quick_names[] = {"Terminal", "Files", "Settings", "SysMon", "Network", "Devices", "About"};
+    elsea_window_t* quick_wins[] = {s_win_terminal, s_win_fileman, s_win_settings, s_win_sysmon, s_win_netman, s_win_devmgr, s_win_about};
 
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 7; i++) {
         lv_obj_t* qbtn = lv_btn_create(dock);
-        lv_obj_set_size(qbtn, 88, 34);
-        lv_obj_set_pos(qbtn, 50 + i * 94, 0);
+        lv_obj_set_size(qbtn, 82, 34);
+        lv_obj_set_pos(qbtn, 50 + i * 86, 0);
         lv_obj_set_style_bg_color(qbtn, lv_color_hex(0x1E293B), 0);
         lv_obj_t* qlbl = lv_label_create(qbtn);
         lv_label_set_text(qlbl, quick_names[i]);
@@ -1316,7 +1440,7 @@ int main(int argc, char* argv[]) {
         lv_indev_set_group(lvgl_driver_get_kbd_indev(), s_kbd_group);
     }
 
-    /* 4. Create 6 Windows */
+    /* 4. Create 7 Windows */
     s_win_terminal = create_window("Terminal Console", 30, 48, 570, 330);
     build_terminal_content(s_win_terminal->content);
 
@@ -1331,6 +1455,9 @@ int main(int argc, char* argv[]) {
 
     s_win_netman = create_window("Network Manager", 220, 50, 760, 520);
     build_netman_content(s_win_netman->content);
+
+    s_win_devmgr = create_window("Device Manager", 240, 60, 780, 520);
+    build_devmgr_content(s_win_devmgr->content);
 
     s_win_about = create_window("About ELSEA OS", 340, 200, 600, 340);
     build_about_content(s_win_about->content);
@@ -1355,12 +1482,12 @@ int main(int argc, char* argv[]) {
     /* 7. Create persistent desktop marker */
     int fd = sys_create("/var/desktop_active.txt", 0644);
     if (fd >= 0) {
-        const char* msg = "ELSEA_OS_DESKTOP_ACTIVE=TRUE\nLVGL_V8_INTEGRATED=TRUE\nWINDOWS_ACTIVE=6\nNETWORK_MANAGER_ACTIVE=TRUE\n";
+        const char* msg = "ELSEA_OS_DESKTOP_ACTIVE=TRUE\nLVGL_V8_INTEGRATED=TRUE\nWINDOWS_ACTIVE=7\nNETWORK_MANAGER_ACTIVE=TRUE\nDEVICE_MANAGER_ACTIVE=TRUE\n";
         sys_write(fd, msg, strlen(msg));
         sys_close(fd);
     }
 
-    println("[DESKTOP64] Native Graphical Desktop and Window Manager ACTIVE (6 Windows Initialized).");
+    println("[DESKTOP64] Native Graphical Desktop and Window Manager ACTIVE (7 Windows Initialized).");
 
     /* 8. Desktop Event Loop */
     uint32_t last_sec = 0;
@@ -1381,6 +1508,9 @@ int main(int argc, char* argv[]) {
             sysmon_refresh();
             if ((cur_sec % 2) == 0 && s_win_netman && s_win_netman->is_open && !s_win_netman->is_minimized) {
                 netman_refresh_dashboard();
+            }
+            if ((cur_sec % 5) == 0 && s_win_devmgr && s_win_devmgr->is_open && !s_win_devmgr->is_minimized) {
+                devmgr_refresh_data();
             }
         }
 

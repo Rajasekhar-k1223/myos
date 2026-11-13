@@ -56,6 +56,12 @@
 #define SYS_SETUID        45
 #define SYS_GETUID        46
 
+/* Device Manager Syscalls (Sprint 7 Phase 1) */
+#define SYS_DEV_GET_COUNT 47
+#define SYS_DEV_GET_INFO  48
+#define SYS_DEV_GET_RESRC 49
+#define SYS_DEV_CONTROL   50
+
 /* Sockets API Constants & Types */
 #define AF_UNSPEC       0
 #define AF_INET         2
@@ -309,6 +315,53 @@ uint32_t sys_getuid(void);
 int net_config_load(const char* path, net_config_t* cfg);
 int net_config_save_atomic(const char* path, const net_config_t* cfg);
 int net_config_restore_or_recover(const char* path, net_config_t* cfg);
+
+/* Device Manager Structures & APIs */
+typedef struct {
+    uint32_t device_id;
+    uint32_t parent_id;
+    char     name[48];
+    char     description[64];
+    uint32_t bus_type;
+    uint32_t device_class;
+    uint8_t  subclass;
+    uint8_t  prog_if;
+    uint16_t vendor_id;
+    uint16_t device_id_code;
+    uint8_t  has_pci;
+    uint8_t  pci_bus;
+    uint8_t  pci_slot;
+    uint8_t  pci_func;
+    char     acpi_hid[16];
+    uint32_t state;
+    char     driver_name[32];
+    uint32_t driver_bound;
+    uint32_t resource_count;
+    char     diagnostic_msg[64];
+    uint32_t error_code;
+} dev_info_user_t;
+
+typedef struct {
+    uint32_t resource_id;
+    uint32_t owner_dev_id;
+    uint32_t type;
+    char     name[32];
+    uint64_t base;
+    uint64_t length;
+    uint64_t virt_addr;
+    uint32_t extra1;
+    uint32_t extra2;
+    uint32_t is_allocated;
+} dev_res_user_t;
+
+int sys_dev_get_count(void);
+int sys_dev_get_info(uint32_t dev_id, dev_info_user_t* out_info);
+int sys_dev_get_resrc(uint32_t dev_id, uint32_t res_index, dev_res_user_t* out_res);
+int sys_dev_control(uint32_t dev_id, uint32_t cmd);
+
+const char* dev_bus_name(uint32_t bus_type);
+const char* dev_class_name(uint32_t dev_class);
+const char* dev_state_name(uint32_t state);
 
 /* Socket helper utilities */
 uint16_t htons(uint16_t val);

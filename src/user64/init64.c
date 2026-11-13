@@ -118,6 +118,17 @@ int main(int argc, char* argv[]) {
         printf("[INIT64] End-to-End Network Verification finished with exit code %d\n", e2e_status);
     }
 
+    /* Run Device Manager User-Space Test Suite in Ring 3 */
+    printf("[INIT64] Launching Device Manager Verification (/bin/test_devmgr64.elf)...\n");
+    int devmgr_pid = sys_exec("/bin/test_devmgr64.elf");
+    if (devmgr_pid > 0) {
+        int devmgr_status = 0;
+        while (sys_wait(devmgr_pid, &devmgr_status) == -11) {
+            sys_sleep(50);
+        }
+        printf("[INIT64] Device Manager Verification finished with exit code %d\n", devmgr_status);
+    }
+
     /* Run Diagnostic Shell in Ring 3 */
     printf("[INIT64] Launching Diagnostic Shell (/bin/sh64.elf)...\n");
     int sh_pid = sys_exec("/bin/sh64.elf");

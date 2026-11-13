@@ -13,6 +13,7 @@
 #include "../net/icmp64.h"
 #include "../net/dns64.h"
 #include "../net/dhcp64.h"
+#include "../devmgr/devmgr64.h"
 #include <string.h>
 
 #define USER_SPACE_MIN 0x0000000000200000ULL
@@ -1702,6 +1703,148 @@ void syscall64_handler(registers64_t* regs) {
 
         case SYS_GETUID: {
             regs->rax = (uint64_t)process64_getuid();
+            break;
+        }
+
+        case SYS_DEV_GET_COUNT: {
+            regs->rax = (uint64_t)devmgr64_get_device_count();
+            break;
+        }
+
+        case SYS_DEV_GET_INFO: {
+            uint32_t dev_id = (uint32_t)regs->rdi;
+            dev_info_user_t* u_info = (dev_info_user_t*)regs->rsi;
+
+            if (!u_info || !is_valid_user_ptr(u_info, sizeof(dev_info_user_t), is_user_call)) {
+                regs->rax = (uint64_t)-14; /* -EFAULT */
+                break;
+            }
+
+            device_node_t* dev = devmgr64_get_device(dev_id);
+            if (!dev) {
+                regs->rax = (uint64_t)-19; /* -ENODEV */
+                break;
+            }
+
+            dev_info_user_t kinfo;
+            memset(&kinfo, 0, sizeof(kinfo));
+            kinfo.device_id      = dev->device_id;
+            kinfo.parent_id      = dev->parent_id;
+            strncpy(kinfo.name, dev->name, sizeof(kinfo.name) - 1);
+            strncpy(kinfo.description, dev->description, sizeof(kinfo.description) - 1);
+            kinfo.bus_type       = (uint32_t)dev->bus_type;
+            kinfo.device_class   = (uint32_t)dev->device_class;
+            kinfo.subclass       = dev->subclass;
+            kinfo.prog_if        = dev->prog_if;
+            kinfo.vendor_id      = dev->vendor_id;
+            kinfo.device_id_code = dev->device_id_code;
+            kinfo.has_pci        = dev->has_pci ? 1 : 0;
+            kinfo.pci_bus        = dev->pci_bus;
+            kinfo.pci_slot       = dev->pci_slot;
+            kinfo.pci_func       = dev->pci_func;
+            strncpy(kinfo.acpi_hid, dev->acpi_hid, sizeof(kinfo.acpi_hid) - 1);
+            kinfo.state          = (uint32_t)dev->state;
+            strncpy(kinfo.driver_name, dev->driver_name, sizeof(kinfo.driver_name) - 1);
+            kinfo.driver_bound   = dev->driver_bound ? 1 : 0;
+            kinfo.resource_count = dev->resource_count;
+            strncpy(kinfo.diagnostic_msg, dev->diagnostic_msg, sizeof(kinfo.diagnostic_msg) - 1);
+            kinfo.error_code     = dev->error_code;
+
+            if (is_user_call) {
+                if (copy_to_user64(u_info, &kinfo, sizeof(kinfo)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(u_info, &kinfo, sizeof(kinfo));
+            }
+
+            regs->rax = 0; /* Success */
+            break;
+        }
+
+        case SYS_DEV_GET_RESRC: {
+            uint32_t dev_id   = (uint32_t)regs->rdi;
+            uint32_t res_idx  = (uint32_t)regs->rsi;
+            dev_res_user_t* u_res = (dev_res_user_t*)regs->rdx;
+
+            if (!u_res || !is_valid_user_ptr(u_res, sizeof(dev_res_user_t), is_user_call)) {
+                regs->rax = (uint64_t)-14; /* -EFAULT */
+                break;
+            }
+
+            device_node_t* dev = devmgr64_get_device(dev_id);
+            if (!dev) {
+                regs->rax = (uint64_t)-19; /* -ENODEV */
+                break;
+            }
+
+            if (res_idx >= dev->resource_count) {
+                regs->rax = (uint64_t)-22; /* -EINVAL */
+                break;
+            }
+
+            uint32_t r_id = dev->resource_indices[res_idx];
+            device_resource_t* r = devmgr64_get_resource(r_id);
+            if (!r) {
+                regs->rax = (uint64_t)-2; /* -ENOENT */
+                break;
+            }
+
+            dev_res_user_t kres;
+            memset(&kres, 0, sizeof(kres));
+            kres.resource_id  = r->resource_id;
+            kres.owner_dev_id = r->owner_dev_id;
+            kres.type         = (uint32_t)r->type;
+            strncpy(kres.name, r->name, sizeof(kres.name) - 1);
+            kres.is_allocated = r->in_use ? 1 : 0;
+
+            if (r->type == RES_TYPE_MMIO) {
+                kres.base      = r->u.mmio.phys_base;
+                kres.length    = r->u.mmio.length;
+                kres.virt_addr = r->u.mmio.virt_addr;
+                kres.extra1    = r->u.mmio.cache_policy;
+            } else if (r->type == RES_TYPE_BAR) {
+                kres.base      = r->u.bar.base_addr;
+                kres.length    = r->u.bar.size;
+                kres.extra1    = (uint32_t)r->u.bar.bar_index;
+                kres.extra2    = (uint32_t)r->u.bar.bar_type;
+            } else if (r->type == RES_TYPE_IRQ) {
+                kres.base      = (uint64_t)r->u.irq.vector;
+                kres.extra1    = (uint32_t)r->u.irq.trigger_mode;
+                kres.extra2    = (uint32_t)r->u.irq.polarity;
+            } else if (r->type == RES_TYPE_DMA) {
+                kres.base      = r->u.dma.phys_addr;
+                kres.length    = r->u.dma.length;
+                kres.extra1    = r->u.dma.alignment;
+                kres.extra2    = (uint32_t)r->u.dma.address_width;
+            }
+
+            if (is_user_call) {
+                if (copy_to_user64(u_res, &kres, sizeof(kres)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(u_res, &kres, sizeof(kres));
+            }
+
+            regs->rax = 0; /* Success */
+            break;
+        }
+
+        case SYS_DEV_CONTROL: {
+            /* Privilege check: root only */
+            if (cur && cur->uid != 0) {
+                regs->rax = (uint64_t)-1; /* -EPERM */
+                break;
+            }
+            uint32_t dev_id = (uint32_t)regs->rdi;
+            uint32_t cmd    = (uint32_t)regs->rsi;
+            (void)dev_id;
+            (void)cmd;
+            /* Safe stub returning 0 for root */
+            regs->rax = 0;
             break;
         }
 

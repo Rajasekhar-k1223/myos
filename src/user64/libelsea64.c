@@ -716,3 +716,66 @@ int net_config_restore_or_recover(const char* path, net_config_t* cfg) {
     return 1;
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+   DEVICE MANAGER SYSCALL WRAPPERS & STRING HELPERS
+   ────────────────────────────────────────────────────────────────────────── */
+
+int sys_dev_get_count(void) {
+    return (int)syscall0(SYS_DEV_GET_COUNT);
+}
+
+int sys_dev_get_info(uint32_t dev_id, dev_info_user_t* out_info) {
+    return (int)syscall2(SYS_DEV_GET_INFO, (uint64_t)dev_id, (uint64_t)out_info);
+}
+
+int sys_dev_get_resrc(uint32_t dev_id, uint32_t res_index, dev_res_user_t* out_res) {
+    return (int)syscall3(SYS_DEV_GET_RESRC, (uint64_t)dev_id, (uint64_t)res_index, (uint64_t)out_res);
+}
+
+int sys_dev_control(uint32_t dev_id, uint32_t cmd) {
+    return (int)syscall2(SYS_DEV_CONTROL, (uint64_t)dev_id, (uint64_t)cmd);
+}
+
+const char* dev_bus_name(uint32_t bus_type) {
+    switch (bus_type) {
+        case 0: return "ROOT";
+        case 1: return "PLATFORM";
+        case 2: return "PCI";
+        case 3: return "PCIE";
+        case 4: return "USB";
+        case 5: return "ACPI";
+        default: return "UNKNOWN";
+    }
+}
+
+const char* dev_class_name(uint32_t dev_class) {
+    switch (dev_class) {
+        case 1: return "System";
+        case 2: return "Processor";
+        case 3: return "Bridge";
+        case 4: return "Storage";
+        case 5: return "Network";
+        case 6: return "Display";
+        case 7: return "Multimedia";
+        case 8: return "Input";
+        case 9: return "SerialBus";
+        default: return "Other";
+    }
+}
+
+const char* dev_state_name(uint32_t state) {
+    switch (state) {
+        case 1: return "DISCOVERED";
+        case 2: return "IDENTIFIED";
+        case 3: return "RESOURCES_ASSIGNED";
+        case 4: return "DRIVER_MATCHED";
+        case 5: return "INITIALIZING";
+        case 6: return "ACTIVE";
+        case 7: return "DEGRADED";
+        case 8: return "FAILED";
+        case 9: return "STOPPED";
+        default: return "UNKNOWN";
+    }
+}
+
+

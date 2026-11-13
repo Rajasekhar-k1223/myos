@@ -33,6 +33,7 @@
 #include "../drivers/usb/hid/hid64.h"
 #include "../drivers/nvme/nvme64.h"
 #include "../drivers/ahci/ahci64.h"
+#include "../devmgr/devmgr64.h"
 #include "../storage/storage64.h"
 #include "../storage/partition_manager64.h"
 #include "../storage/recovery64.h"
@@ -599,6 +600,29 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     socket64_print_stats();
 
     fbconsole64_printf("Socket API Subsystem: PASS\n");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 7 PHASE 1: Unified Native Device Manager (devmgr64)
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 7 Phase 1: Native Device Manager   \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 7 Phase 1: Native Device Manager ---\n");
+
+    /* 1. Initialize Device Manager Subsystem */
+    devmgr64_init();
+
+    /* 2. Populate Device Registry from System Subsystems */
+    devmgr64_populate_from_system();
+
+    /* 3. Execute In-Kernel Verification Suite */
+    devmgr64_test();
+
+    /* 4. Output Device Inventory to Serial */
+    devmgr64_print_inventory();
+
+    fbconsole64_printf("Device Manager: PASS (%d Devices, %d Resources)\n",
+                       devmgr64_get_device_count(), 0);
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1

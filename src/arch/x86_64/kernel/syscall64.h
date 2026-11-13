@@ -58,9 +58,16 @@
 #define SYS_SETUID        45
 #define SYS_GETUID        46
 
+/* Device Manager Syscalls (Sprint 7 Phase 1) */
+#define SYS_DEV_GET_COUNT 47
+#define SYS_DEV_GET_INFO  48
+#define SYS_DEV_GET_RESRC 49
+#define SYS_DEV_CONTROL   50
+
 #include "../drivers/gfx64.h"
 #include "../drivers/ps2_64.h"
 #include "../input/input64.h"
+#include "../devmgr/devmgr64.h"
 
 /* Stat structure shared with userspace */
 typedef struct {

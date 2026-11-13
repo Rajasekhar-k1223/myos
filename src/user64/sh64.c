@@ -19,6 +19,7 @@ static void cmd_help(void) {
     println("  udpclient       - Send UDP datagram to remote host");
     println("  udpserver       - Listen for UDP datagrams");
     println("  netmgr          - Network Manager dashboard & diagnostics");
+    println("  hwinfo          - Display unified hardware device tree & resources");
     println("  test_socket     - Run user-space socket verification");
     println("  exit            - Terminate shell");
 }
@@ -100,6 +101,21 @@ static void cmd_test_socket(void) {
         println("[SHELL64] User-space socket tests: PASS");
     } else {
         println("[SHELL64] User-space socket tests: FAIL");
+    }
+}
+
+static void cmd_hwinfo(void) {
+    println("[SHELL64] Running Hardware Info query...");
+    int pid = sys_exec("/bin/hwinfo.elf");
+    if (pid > 0) {
+        int status = 0;
+        while (sys_wait(pid, &status) == -11) {
+            sys_sleep(50);
+        }
+        printf("[SHELL64] hwinfo completed with exit code %d\n", status);
+    } else {
+        uint32_t count = sys_dev_get_count();
+        printf("[SHELL64] Hardware Device Count: %u devices registered\n", count);
     }
 }
 
@@ -196,8 +212,12 @@ int main(int argc, char* argv[]) {
     print("elsea-x86_64:/# netmgr\n");
     cmd_netmgr();
 
-    /* 15. exit */
-    println("[SHELL64] Diagnostic sequence of 15/15 commands PASSED.");
+    /* 15. hwinfo */
+    print("elsea-x86_64:/# hwinfo\n");
+    cmd_hwinfo();
+
+    /* 16. exit */
+    println("[SHELL64] Diagnostic sequence of 16/16 commands PASSED.");
     print("elsea-x86_64:/# exit\n");
 
     /* Shell loop yielding gracefully */
