@@ -36,6 +36,15 @@ typedef struct {
     uint32_t aml_s5_verified;
     uint32_t fadt_valid;
     uint32_t dsdt_valid;
+    /* Hardening additions */
+    uint32_t pm1a_gas_space;
+    uint32_t pm1a_bit_width;
+    uint32_t pm1b_present;
+    uint32_t fadt_reset_supported;
+    uint32_t pci_reset_available;
+    uint32_t kbd_reset_available;
+    uint32_t dma_quiesced;
+    uint32_t storage_flush_ok;
 } power_caps_t;
 
 /* Power Status Structure (Shared ABI with Ring 3) */
@@ -44,6 +53,10 @@ typedef struct {
     uint32_t last_action;
     int32_t  last_error;
     uint64_t uptime_seconds;
+    /* Hardening additions */
+    uint32_t detach_failures;
+    uint32_t storage_flush_errors;
+    uint32_t selected_reset_method;
 } power_status_t;
 
 /* Subsystem Core APIs */
@@ -53,5 +66,6 @@ int  power64_reboot(void);
 int  power64_get_capabilities(power_caps_t* caps);
 int  power64_get_status(power_status_t* status);
 void power64_test(void);
+void power64_test_matrix(void);
 
 #endif /* ELSEA_ARCH_X86_64_POWER64_H */

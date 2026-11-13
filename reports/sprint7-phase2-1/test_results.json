@@ -1,0 +1,403 @@
+{
+  "sprint": "Sprint 7",
+  "phase": "Phase 2.1: ACPI Portability, Power Safety & Firmware Compatibility Audit",
+  "timestamp": "2026-11-13 15:44:20 UTC",
+  "total_checks": 49,
+  "passed_checks": 49,
+  "failed_checks": 0,
+  "pass_rate_pct": 100.0,
+  "results": [
+    {
+      "id": "HARDEN-BUILD-01",
+      "category": "Build",
+      "name": "System Build & Packaging Integrity",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "kernel64.bin built cleanly with hardened power64 and acpi64 subsystems"
+    },
+    {
+      "id": "HARDEN-ACPI-RSDP-01",
+      "category": "ACPI Portability",
+      "name": "ACPI RSDP Discovery & XSDT Validation",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "RSDP located and 64-bit XSDT validated from UEFI System Table"
+    },
+    {
+      "id": "HARDEN-ACPI-FADT-01",
+      "category": "ACPI Portability",
+      "name": "FADT GAS Address Space Verification",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "FADT validated with PM1a control block in System I/O GAS space 1"
+    },
+    {
+      "id": "HARDEN-ACPI-PM1A-01",
+      "category": "ACPI Portability",
+      "name": "PM1a Control Register Derived from Firmware Data",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "PM1a port derived from validated firmware data rather than hardcoded 0xB004"
+    },
+    {
+      "id": "HARDEN-ACPI-PM1B-01",
+      "category": "ACPI Portability",
+      "name": "PM1b Absent Single-Chipset Configuration Handling",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "PM1b absence correctly handled without errant register accesses"
+    },
+    {
+      "id": "HARDEN-FADT-TRUNC-01",
+      "category": "FADT Validation",
+      "name": "Truncated FADT Header Length Safety Rejection",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "FADT header with length < 116 bytes safely rejected with error code -1"
+    },
+    {
+      "id": "HARDEN-FADT-CSUM-01",
+      "category": "FADT Validation",
+      "name": "Corrupt FADT Table Checksum Rejection",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "FADT table with corrupted checksum safely rejected with error code -3"
+    },
+    {
+      "id": "HARDEN-GAS-SPACE-01",
+      "category": "GAS Validation",
+      "name": "Unsupported GAS Address Space Rejection",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "GAS with address space 3 (Embedded Controller) safely rejected as unsupported"
+    },
+    {
+      "id": "HARDEN-GAS-WIDTH-01",
+      "category": "GAS Validation",
+      "name": "Invalid Register Bit Width Rejection",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Invalid 32-bit register width for 16-bit PM1_CNT safely rejected"
+    },
+    {
+      "id": "HARDEN-AML-MISSING-01",
+      "category": "AML Parser",
+      "name": "Missing _S5 Package Handling",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Missing _S5 object in DSDT safely handled without kernel panic or crash"
+    },
+    {
+      "id": "HARDEN-AML-OOB-01",
+      "category": "AML Parser",
+      "name": "Out-of-Range SLP_TYPx Architectural Bounds Rejection",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Sleep type values > 7 rejected in compliance with ACPI 3-bit SLP_TYPx spec"
+    },
+    {
+      "id": "HARDEN-AML-VALID-01",
+      "category": "AML Parser",
+      "name": "Valid _S5 Package Decoding & Extraction",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Targeted AML decoder extracted valid SLP_TYPa=0, SLP_TYPb=0 values"
+    },
+    {
+      "id": "HARDEN-KRN-TEST-01",
+      "category": "Kernel Power",
+      "name": "power64_get_capabilities NULL Pointer Check",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Kernel safely rejected NULL capability pointer with -EFAULT (-14)"
+    },
+    {
+      "id": "HARDEN-KRN-TEST-02",
+      "category": "Kernel Power",
+      "name": "power64_get_capabilities Valid Retrieval",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Capabilities retrieved: S5=1, PM1a=0xB004, TYPa=0, ResetMethod=3"
+    },
+    {
+      "id": "HARDEN-KRN-TEST-03",
+      "category": "Kernel Power",
+      "name": "power64_get_status NULL Pointer Check",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Kernel safely rejected NULL status pointer with -EFAULT (-14)"
+    },
+    {
+      "id": "HARDEN-KRN-TEST-04",
+      "category": "Kernel Power",
+      "name": "power64_get_status Valid Retrieval",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Power status verified in state IDLE with action NONE"
+    },
+    {
+      "id": "HARDEN-KRN-TEST-05",
+      "category": "Kernel Power",
+      "name": "Mutual Exclusion State Machine Gate",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Mutual exclusion state gate validated against concurrent transitions"
+    },
+    {
+      "id": "HARDEN-SAFE-FLUSH-01",
+      "category": "Safety Pipeline",
+      "name": "Failed Storage Flush Safety Gate",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Failed block device flush aborts transition with -EIO to prevent data loss"
+    },
+    {
+      "id": "HARDEN-SAFE-MUTEX-01",
+      "category": "Safety Pipeline",
+      "name": "Repeated Transition Mutual Exclusion Rejection",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Repeated shutdown/reboot calls during active transition rejected with -EBUSY (-16)"
+    },
+    {
+      "id": "HARDEN-SAFE-DMA-01",
+      "category": "Safety Pipeline",
+      "name": "Network DMA Quiescence and Driver Detach Safety",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "e1000 DMA engine stopped (RCTL=0, TCTL=0, IMC=0xFFFFFFFF) and devices detached"
+    },
+    {
+      "id": "HARDEN-SAFE-DETACH-01",
+      "category": "Safety Pipeline",
+      "name": "Device Manager Double-Detach Prevention",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Device Manager checks DEV_STATE_STOPPED preventing duplicate driver detachment"
+    },
+    {
+      "id": "HARDEN-RESET-SEL-01",
+      "category": "Reboot Hierarchy",
+      "name": "Reboot Mechanism Selection Logging & Justification",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Selected reboot mechanism and selection rationale logged in kernel serial output"
+    },
+    {
+      "id": "HARDEN-SYS-SD-01",
+      "category": "Syscall ABI",
+      "name": "Syscall SYS_POWER_SHUTDOWN (51) Registration",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Syscall 51 registered with root privilege enforcement (UID 0 only)"
+    },
+    {
+      "id": "HARDEN-SYS-RB-01",
+      "category": "Syscall ABI",
+      "name": "Syscall SYS_POWER_REBOOT (52) Registration",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Syscall 52 registered with root privilege enforcement (UID 0 only)"
+    },
+    {
+      "id": "HARDEN-SYS-CAPS-01",
+      "category": "Syscall ABI",
+      "name": "Syscall SYS_POWER_GET_CAPS (53) Boundary Checks",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Syscall 53 verified in Ring 3 with bounds checking and capability copyout"
+    },
+    {
+      "id": "HARDEN-SYS-STATUS-01",
+      "category": "Syscall ABI",
+      "name": "Syscall SYS_POWER_STATUS (54) Telemetry Checks",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Syscall 54 verified in Ring 3 with status structure copyout"
+    },
+    {
+      "id": "HARDEN-RING3-T1-01",
+      "category": "Ring 3 User-Space",
+      "name": "User-Space Caps NULL Pointer Rejection",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Ring 3 syscall rejected NULL buffer with -EFAULT (-14)"
+    },
+    {
+      "id": "HARDEN-RING3-T2-01",
+      "category": "Ring 3 User-Space",
+      "name": "User-Space Capabilities Retrieval",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Ring 3 successfully retrieved power capabilities"
+    },
+    {
+      "id": "HARDEN-RING3-T3-01",
+      "category": "Ring 3 User-Space",
+      "name": "User-Space Status NULL Pointer Rejection",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Ring 3 syscall rejected NULL status pointer with -EFAULT (-14)"
+    },
+    {
+      "id": "HARDEN-RING3-T4-01",
+      "category": "Ring 3 User-Space",
+      "name": "User-Space Power Status Retrieval",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Ring 3 successfully retrieved power status"
+    },
+    {
+      "id": "HARDEN-PRIV-SD-01",
+      "category": "Security Enforcement",
+      "name": "Non-Root Shutdown Privilege Enforcement",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Unprivileged UID 1000 call to sys_power_shutdown() rejected with -EPERM (-1)"
+    },
+    {
+      "id": "HARDEN-PRIV-RB-01",
+      "category": "Security Enforcement",
+      "name": "Non-Root Reboot Privilege Enforcement",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Unprivileged UID 1000 call to sys_power_reboot() rejected with -EPERM (-1)"
+    },
+    {
+      "id": "HARDEN-RING3-ALL-01",
+      "category": "Ring 3 User-Space",
+      "name": "Ring 3 Automated Test Suite Execution",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Complete Ring 3 power test suite executed with 6/6 tests passing"
+    },
+    {
+      "id": "HARDEN-SHELL-CMD-01",
+      "category": "Diagnostic Shell",
+      "name": "Interactive Shell 'power' Builtin Command",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Diagnostic shell executed 'power' command and reported system capabilities"
+    },
+    {
+      "id": "HARDEN-SHELL-ALL-01",
+      "category": "Diagnostic Shell",
+      "name": "Shell Automated Verification Sequence",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "All 17 shell commands executed cleanly without failure"
+    },
+    {
+      "id": "HARDEN-QUIESCE-FS-01",
+      "category": "Graceful Quiesce",
+      "name": "Graceful Quiesce Stage 1: Block Device Flush",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Block device buffers flushed and filesystem writeback executed"
+    },
+    {
+      "id": "HARDEN-QUIESCE-NET-01",
+      "category": "Graceful Quiesce",
+      "name": "Graceful Quiesce Stage 2: Network & DMA Quiesce",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Network sockets and protocol connections closed; e1000 DMA engine stopped"
+    },
+    {
+      "id": "HARDEN-QUIESCE-DEV-01",
+      "category": "Graceful Quiesce",
+      "name": "Graceful Quiesce Stage 3: Driver Detach",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Registered hardware devices detached and transitioned to DEV_STATE_STOPPED"
+    },
+    {
+      "id": "HARDEN-QUIESCE-CPU-01",
+      "category": "Graceful Quiesce",
+      "name": "Graceful Quiesce Stage 4: Cache WBINVD",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "CPU cache writeback and memory barrier (wbinvd) executed"
+    },
+    {
+      "id": "HARDEN-LIVE-S5-01",
+      "category": "Live Execution",
+      "name": "Live ACPI S5 Shutdown Execution in QEMU",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "QEMU executed ACPI S5 shutdown to firmware-derived PM1a port and terminated cleanly"
+    },
+    {
+      "id": "HARDEN-LIVE-RB-01",
+      "category": "Live Execution",
+      "name": "Live System Reset & Reboot Execution in QEMU",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "PCI port 0xCF9 reset triggered cold reboot; OS cycled back to operational state"
+    },
+    {
+      "id": "HARDEN-FS-PERSIST-01",
+      "category": "Filesystem",
+      "name": "EXT2 Filesystem Integrity Post-Shutdown",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "fsck.ext2 reported clean filesystem with 0 errors after shutdown and reboot cycles"
+    },
+    {
+      "id": "HARDEN-MARKER-01",
+      "category": "Persistence",
+      "name": "Userspace Persistence Marker Verification",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "/var/userspace_marker.txt verified intact on persistent EXT2 root"
+    },
+    {
+      "id": "HARDEN-GUI-DESKTOP-01",
+      "category": "GUI Desktop",
+      "name": "Graphical Desktop & Window Manager Integration",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Desktop initialized with Top Bar Power button, Dock icon, and 7 applications"
+    },
+    {
+      "id": "HARDEN-GUI-DIALOG-01",
+      "category": "GUI Desktop",
+      "name": "Power Management Modal Confirmation Dialog",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Power Confirmation Dialog rendered with Shut Down, Restart, and Cancel controls"
+    },
+    {
+      "id": "HARDEN-GUI-SHOT-01",
+      "category": "Evidence",
+      "name": "Desktop Screenshot Artifact Generation",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Desktop screenshot generated and saved to /home/ubuntu/.gemini/antigravity/brain/d027ff1d-65a5-47cb-a77f-31211c76b5d9/uefi_desktop_sprint7_p21.png"
+    },
+    {
+      "id": "HARDEN-REG-S6-NET-01",
+      "category": "Regression",
+      "name": "Sprint 6 Full Networking Stack Regression",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "Intel e1000, DHCP, DNS, TCP engine, socket API, and NetMgr operational"
+    },
+    {
+      "id": "HARDEN-REG-S7-DEVMGR-01",
+      "category": "Regression",
+      "name": "Sprint 7 Phase 1 Device Manager Regression",
+      "passed": true,
+      "status": "PASS_QEMU",
+      "details": "devmgr64 unified device tree and hwinfo utility functioning without regression"
+    },
+    {
+      "id": "HARDEN-REG-BIOS-01",
+      "category": "Regression",
+      "name": "Legacy BIOS i386 Dual-Boot Architecture Preservation",
+      "passed": true,
+      "status": "PASS_UNIT",
+      "details": "Separate BIOS i386 bootloader, kernel, and frozen baseline 1c8ab53 preserved intact"
+    }
+  ]
+}

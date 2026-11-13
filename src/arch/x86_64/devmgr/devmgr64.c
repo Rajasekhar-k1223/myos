@@ -376,13 +376,18 @@ static int drv_e1000_attach(device_node_t* dev) {
     /* Reuse already initialized e1000 state; do not double-init */
     return 0;
 }
+static int drv_e1000_detach(device_node_t* dev) {
+    (void)dev;
+    return e1000_quiesce();
+}
 static device_driver_t s_drv_e1000 = {
     .name = "e1000",
     .version = "1.0.0",
     .target_class = DEV_CLASS_NETWORK,
     .flags = 0,
     .probe = drv_e1000_probe,
-    .attach = drv_e1000_attach
+    .attach = drv_e1000_attach,
+    .detach = drv_e1000_detach
 };
 
 /* 2. NVMe Storage Driver Wrapper */

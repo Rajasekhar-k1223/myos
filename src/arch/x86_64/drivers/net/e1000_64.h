@@ -149,6 +149,7 @@ int                  e1000_init(void);
 const e1000_device_t* e1000_get_device(void);
 int                  e1000_transmit(net_device_t* dev, const void* frame, size_t len);
 int                  e1000_poll_rx(net_device_t* dev);
+int                  e1000_quiesce(void);
 void                 e1000_irq_handler(void);
 void                 e1000_print_diagnostics(void);
 void                 e1000_test(void);

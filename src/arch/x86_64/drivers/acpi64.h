@@ -10,9 +10,17 @@
 #define ACPI_MAX_OVERRIDES 16
 #define ACPI_MAX_MCFG_SEGS 8
 
+/* Standard ACPI Generic Address Structure (GAS) Address Space IDs */
+#define ACPI_GAS_SPACE_SYSTEM_MEMORY 0
+#define ACPI_GAS_SPACE_SYSTEM_IO     1
+#define ACPI_GAS_SPACE_PCI_CONFIG    2
+#define ACPI_GAS_SPACE_EMBEDDED_CTL  3
+#define ACPI_GAS_SPACE_SMBUS         4
+#define ACPI_GAS_SPACE_FFH           0x7F
+
 /* Standard ACPI Generic Address Structure (GAS) */
 typedef struct {
-    uint8_t  address_space_id; /* 0=System Memory, 1=System I/O, 2=PCI Config */
+    uint8_t  address_space_id; /* 0=System Memory, 1=System I/O, 2=PCI Config, 3=EC, 4=SMBus, 0x7F=FFH */
     uint8_t  register_bit_width;
     uint8_t  register_bit_offset;
     uint8_t  access_size;
@@ -103,11 +111,19 @@ typedef struct {
     uint64_t   dsdt_phys;
     acpi_gas_t x_pm1a_cnt_blk;
     acpi_gas_t x_pm1b_cnt_blk;
+    bool       pm1a_gas_valid;
+    bool       pm1b_present;
+    bool       pm1b_gas_valid;
     uint8_t    s5_slp_typ_a;
     uint8_t    s5_slp_typ_b;
     bool       s5_supported;
     bool       dsdt_valid;
+    uint32_t   fadt_validation_flags;
 } acpi64_fadt_info_t;
+
+/* Validation and Portability Prototypes */
+int  acpi64_validate_fadt_structure(const acpi_sdt_header_t* hdr, acpi64_fadt_info_t* out_info);
+int  acpi64_extract_s5_from_aml(const uint8_t* aml_bytes, uint32_t aml_len, uint8_t* out_typ_a, uint8_t* out_typ_b);
 
 /* Parsed HPET Summary */
 typedef struct {

@@ -635,6 +635,7 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
 
     power64_init();
     power64_test();
+    power64_test_matrix();
 
     power_caps_t pcaps;
     power64_get_capabilities(&pcaps);

@@ -143,6 +143,62 @@ static bool parse_aml_byte(const uint8_t* p, uint32_t rem_len, uint8_t* out_val,
     return true;
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+   TARGETED AML _S5 PARSER
+   NOTE & LIMITATIONS:
+   This is a targeted, defensive AML byte-stream scanner specifically built to
+   locate and decode `Name(_S5, Package() { typ_a, typ_b, ... })` without the
+   overhead and risk of a full Turing-complete ACPI AML interpreter.
+   
+   Limitations:
+   1. It does NOT execute control methods (e.g. Method(_S5, 0)).
+   2. It assumes _S5 is declared as a static Package Object (standard in 99%+ of PC UEFI firmware).
+   3. It validates SLP_TYPx values to be within the architectural range (0 <= typ <= 7).
+   4. It does not evaluate Scope() nesting beyond root or \_SB scopes.
+   ────────────────────────────────────────────────────────────────────────── */
+int acpi64_extract_s5_from_aml(const uint8_t* aml, uint32_t aml_len, uint8_t* out_typ_a, uint8_t* out_typ_b) {
+    if (!aml || aml_len < 8 || !out_typ_a || !out_typ_b) return -1;
+
+    for (uint32_t i = 0; i + 8 < aml_len; i++) {
+        if (aml[i] == '_' && aml[i+1] == 'S' && aml[i+2] == '5' && aml[i+3] == '_') {
+            uint32_t p_offset = i + 4;
+            if (p_offset < aml_len && aml[p_offset] == 0x12) { /* PackageOp */
+                p_offset++;
+                if (p_offset >= aml_len) break;
+
+                /* Decode AML PkgLength */
+                uint8_t lead = aml[p_offset];
+                uint8_t byte_count = (lead >> 6);
+                p_offset += (byte_count == 0) ? 1 : (byte_count + 1);
+
+                if (p_offset >= aml_len) break;
+
+                /* NumElements */
+                uint8_t num_elements = aml[p_offset++];
+                if (num_elements >= 2 && p_offset < aml_len) {
+                    uint8_t typ_a = 0, typ_b = 0;
+                    uint32_t consumed = 0;
+                    if (parse_aml_byte(&aml[p_offset], aml_len - p_offset, &typ_a, &consumed)) {
+                        p_offset += consumed;
+                        if (p_offset < aml_len && parse_aml_byte(&aml[p_offset], aml_len - p_offset, &typ_b, &consumed)) {
+                            /* Validate sleep types: ACPI Specification Section 7.3.4 restricts SLP_TYPx to 3 bits (0..7) */
+                            if (typ_a > 7 || typ_b > 7) {
+                                serial64_printf("[ACPI64] ERROR: _S5 sleep types out of bounds (TYPa=%d, TYPb=%d > 7)\n",
+                                                typ_a, typ_b);
+                                return -3; /* Value out of range */
+                            }
+                            *out_typ_a = typ_a;
+                            *out_typ_b = typ_b;
+                            return 0; /* Success */
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return -2; /* Not found */
+}
+
 static void parse_dsdt(uint64_t dsdt_phys) {
     if (dsdt_phys == 0) return;
 
@@ -168,103 +224,141 @@ static void parse_dsdt(uint64_t dsdt_phys) {
 
     serial64_printf("[ACPI64] DSDT Validated: Length %d bytes at 0x%x\n", dsdt->length, dsdt_phys);
 
-    /* Search AML bytecode for _S5 package */
     const uint8_t* aml = (const uint8_t*)dsdt + sizeof(acpi_sdt_header_t);
     uint32_t aml_len = dsdt->length - sizeof(acpi_sdt_header_t);
 
-    for (uint32_t i = 0; i + 8 < aml_len; i++) {
-        if (aml[i] == '_' && aml[i+1] == 'S' && aml[i+2] == '5' && aml[i+3] == '_') {
-            uint32_t p_offset = i + 4;
-            if (p_offset < aml_len && aml[p_offset] == 0x12) { /* PackageOp */
-                p_offset++;
-                if (p_offset >= aml_len) break;
+    uint8_t typ_a = 0, typ_b = 0;
+    int rc = acpi64_extract_s5_from_aml(aml, aml_len, &typ_a, &typ_b);
+    if (rc == 0) {
+        s_fadt.s5_slp_typ_a = typ_a;
+        s_fadt.s5_slp_typ_b = typ_b;
+        s_fadt.s5_supported = true;
+        serial64_printf("[ACPI64] _S5 Package Located: SLP_TYPa = %d, SLP_TYPb = %d (Validated)\n", typ_a, typ_b);
+    } else if (rc == -3) {
+        serial64_print("[ACPI64] ERROR: _S5 sleep types out of architectural bounds (rejected)\n");
+        s_fadt.s5_supported = false;
+    } else {
+        serial64_print("[ACPI64] WARNING: _S5 package not found in DSDT\n");
+        s_fadt.s5_supported = false;
+    }
+}
 
-                /* Decode AML PkgLength */
-                uint8_t lead = aml[p_offset];
-                uint8_t byte_count = (lead >> 6);
-                p_offset += (byte_count == 0) ? 1 : (byte_count + 1);
+int acpi64_validate_fadt_structure(const acpi_sdt_header_t* hdr, acpi64_fadt_info_t* out_info) {
+    if (!hdr || !out_info) return -1;
 
-                if (p_offset >= aml_len) break;
+    memset(out_info, 0, sizeof(acpi64_fadt_info_t));
 
-                /* NumElements */
-                uint8_t num_elements = aml[p_offset++];
-                if (num_elements >= 2 && p_offset < aml_len) {
-                    uint8_t typ_a = 0, typ_b = 0;
-                    uint32_t consumed = 0;
-                    if (parse_aml_byte(&aml[p_offset], aml_len - p_offset, &typ_a, &consumed)) {
-                        p_offset += consumed;
-                        if (p_offset < aml_len && parse_aml_byte(&aml[p_offset], aml_len - p_offset, &typ_b, &consumed)) {
-                            s_fadt.s5_slp_typ_a = typ_a;
-                            s_fadt.s5_slp_typ_b = typ_b;
-                            s_fadt.s5_supported = true;
-                            serial64_printf("[ACPI64] _S5 Package Located: SLP_TYPa = %d, SLP_TYPb = %d\n", typ_a, typ_b);
-                            return;
-                        }
-                    }
-                }
+    /* Check length */
+    if (hdr->length < 116) {
+        serial64_printf("[ACPI64] ERROR: FADT table length too short (%d bytes < 116)\n", hdr->length);
+        return -1; /* Truncated */
+    }
+
+    /* Check signature */
+    if (memcmp(hdr->signature, "FACP", 4) != 0) {
+        serial64_printf("[ACPI64] ERROR: Invalid FADT signature\n");
+        return -2; /* Bad signature */
+    }
+
+    /* Check checksum */
+    if (acpi_checksum(hdr, hdr->length) != 0) {
+        serial64_printf("[ACPI64] ERROR: FADT table checksum invalid\n");
+        return -3; /* Bad checksum */
+    }
+
+    const uint8_t* d = (const uint8_t*)hdr;
+
+    out_info->smi_cmd      = *(const uint32_t*)(d + 48);
+    out_info->acpi_enable  = d[52];
+    out_info->acpi_disable = d[53];
+    out_info->pm1a_cnt_blk = *(const uint32_t*)(d + 64);
+    out_info->pm1b_cnt_blk = *(const uint32_t*)(d + 68);
+    out_info->pm1_cnt_len  = (hdr->length >= 90) ? d[89] : 2;
+
+    if (hdr->length >= 116) {
+        out_info->flags = *(const uint32_t*)(d + 112);
+    }
+
+    /* 1. Validate RESET_REG */
+    if (hdr->length >= 129) {
+        memcpy(&out_info->reset_reg, d + 116, sizeof(acpi_gas_t));
+        out_info->reset_value = d[128];
+        bool reset_flag = (out_info->flags & (1 << 10)) != 0;
+
+        /* Validate address space: only Space 1 (System I/O) and Space 0 (System Memory) supported */
+        bool valid_space = (out_info->reset_reg.address_space_id == ACPI_GAS_SPACE_SYSTEM_IO ||
+                            out_info->reset_reg.address_space_id == ACPI_GAS_SPACE_SYSTEM_MEMORY);
+        /* Validate bit width: ACPI 2.0+ requires 8 bits for reset register */
+        bool valid_width = (out_info->reset_reg.register_bit_width == 8 || out_info->reset_reg.register_bit_width == 0);
+        /* Validate address and non-zero value */
+        bool valid_addr = (out_info->reset_reg.address != 0);
+
+        out_info->reset_supported = (reset_flag || valid_addr) && valid_space && valid_width && valid_addr && (out_info->reset_value != 0);
+    }
+
+    /* 2. DSDT Physical Address */
+    if (hdr->length >= 148 && *(const uint64_t*)(d + 140) != 0) {
+        out_info->dsdt_phys = *(const uint64_t*)(d + 140);
+    } else if (*(const uint32_t*)(d + 40) != 0) {
+        out_info->dsdt_phys = (uint64_t)*(const uint32_t*)(d + 40);
+    }
+
+    /* 3. 64-bit GAS X_PM1a_CNT_BLK (offset 172) */
+    if (hdr->length >= 184 && ((const acpi_gas_t*)(d + 172))->address != 0) {
+        memcpy(&out_info->x_pm1a_cnt_blk, d + 172, sizeof(acpi_gas_t));
+        /* Validate address space & bit width */
+        if (out_info->x_pm1a_cnt_blk.address_space_id == ACPI_GAS_SPACE_SYSTEM_IO) {
+            if (out_info->x_pm1a_cnt_blk.register_bit_width == 16 || out_info->x_pm1a_cnt_blk.register_bit_width == 0) {
+                out_info->pm1a_gas_valid = true;
             }
         }
     }
 
-    serial64_print("[ACPI64] WARNING: _S5 package not found in DSDT\n");
+    /* Fallback to legacy 32-bit PM1a_CNT_BLK if GAS invalid or omitted */
+    if (!out_info->pm1a_gas_valid && out_info->pm1a_cnt_blk != 0) {
+        out_info->x_pm1a_cnt_blk.address_space_id = ACPI_GAS_SPACE_SYSTEM_IO;
+        out_info->x_pm1a_cnt_blk.register_bit_width = 16;
+        out_info->x_pm1a_cnt_blk.address = out_info->pm1a_cnt_blk;
+        out_info->pm1a_gas_valid = true;
+    }
+
+    /* 4. 64-bit GAS X_PM1b_CNT_BLK (offset 184) */
+    if (hdr->length >= 196 && ((const acpi_gas_t*)(d + 184))->address != 0) {
+        memcpy(&out_info->x_pm1b_cnt_blk, d + 184, sizeof(acpi_gas_t));
+        out_info->pm1b_present = true;
+        if (out_info->x_pm1b_cnt_blk.address_space_id == ACPI_GAS_SPACE_SYSTEM_IO) {
+            out_info->pm1b_gas_valid = true;
+        }
+    } else if (out_info->pm1b_cnt_blk != 0) {
+        out_info->x_pm1b_cnt_blk.address_space_id = ACPI_GAS_SPACE_SYSTEM_IO;
+        out_info->x_pm1b_cnt_blk.register_bit_width = 16;
+        out_info->x_pm1b_cnt_blk.address = out_info->pm1b_cnt_blk;
+        out_info->pm1b_present = true;
+        out_info->pm1b_gas_valid = true;
+    } else {
+        out_info->pm1b_present = false;
+        out_info->pm1b_gas_valid = false;
+    }
+
+    out_info->present = true;
+    return 0;
 }
 
 static void parse_fadt(const acpi_sdt_header_t* hdr) {
-    if (!hdr || hdr->length < 116) return;
-    const uint8_t* d = (const uint8_t*)hdr;
+    if (!hdr) return;
 
-    s_fadt.smi_cmd      = *(const uint32_t*)(d + 48);
-    s_fadt.acpi_enable  = d[52];
-    s_fadt.acpi_disable = d[53];
-    s_fadt.pm1a_cnt_blk = *(const uint32_t*)(d + 64);
-    s_fadt.pm1b_cnt_blk = *(const uint32_t*)(d + 68);
-    s_fadt.pm1_cnt_len  = (hdr->length >= 90) ? d[89] : 2;
-
-    if (hdr->length >= 116) {
-        s_fadt.flags = *(const uint32_t*)(d + 112);
+    int rc = acpi64_validate_fadt_structure(hdr, &s_fadt);
+    if (rc != 0) {
+        serial64_printf("[ACPI64] ERROR: FADT validation failed with code %d\n", rc);
+        s_status.fadt_valid = false;
+        return;
     }
 
-    /* ACPI 2.0+ RESET_REG at offset 116 (if length >= 129) */
-    if (hdr->length >= 129) {
-        memcpy(&s_fadt.reset_reg, d + 116, sizeof(acpi_gas_t));
-        s_fadt.reset_value     = d[128];
-        bool reset_flag = (s_fadt.flags & (1 << 10)) != 0;
-        s_fadt.reset_supported = (reset_flag || s_fadt.reset_reg.address != 0) && (s_fadt.reset_reg.address != 0);
-    }
-
-    /* DSDT Physical Address */
-    if (hdr->length >= 148 && *(const uint64_t*)(d + 140) != 0) {
-        s_fadt.dsdt_phys = *(const uint64_t*)(d + 140);
-    } else if (*(const uint32_t*)(d + 40) != 0) {
-        s_fadt.dsdt_phys = (uint64_t)*(const uint32_t*)(d + 40);
-    }
-
-    /* 64-bit Generic Address Structure (GAS) PM1 blocks */
-    if (hdr->length >= 184 && ((const acpi_gas_t*)(d + 172))->address != 0) {
-        memcpy(&s_fadt.x_pm1a_cnt_blk, d + 172, sizeof(acpi_gas_t));
-    } else if (s_fadt.pm1a_cnt_blk != 0) {
-        s_fadt.x_pm1a_cnt_blk.address_space_id = 1; /* System I/O */
-        s_fadt.x_pm1a_cnt_blk.register_bit_width = (s_fadt.pm1_cnt_len ? s_fadt.pm1_cnt_len * 8 : 16);
-        s_fadt.x_pm1a_cnt_blk.register_bit_offset = 0;
-        s_fadt.x_pm1a_cnt_blk.access_size = 2; /* Word */
-        s_fadt.x_pm1a_cnt_blk.address = s_fadt.pm1a_cnt_blk;
-    }
-
-    if (hdr->length >= 196 && ((const acpi_gas_t*)(d + 184))->address != 0) {
-        memcpy(&s_fadt.x_pm1b_cnt_blk, d + 184, sizeof(acpi_gas_t));
-    } else if (s_fadt.pm1b_cnt_blk != 0) {
-        s_fadt.x_pm1b_cnt_blk.address_space_id = 1;
-        s_fadt.x_pm1b_cnt_blk.register_bit_width = (s_fadt.pm1_cnt_len ? s_fadt.pm1_cnt_len * 8 : 16);
-        s_fadt.x_pm1b_cnt_blk.register_bit_offset = 0;
-        s_fadt.x_pm1b_cnt_blk.access_size = 2;
-        s_fadt.x_pm1b_cnt_blk.address = s_fadt.pm1b_cnt_blk;
-    }
-
-    s_fadt.present      = true;
     s_status.fadt_valid = true;
-    serial64_printf("[ACPI64] FADT: PM1a: 0x%x (GAS space %d), PM1b: 0x%x, Reset Supported: %s, DSDT: 0x%x\n",
+    serial64_printf("[ACPI64] FADT: PM1a: %x (GAS space %d, valid: %d), PM1b: %x (present: %d), Reset Supported: %s, DSDT: %x\n",
                     s_fadt.x_pm1a_cnt_blk.address, s_fadt.x_pm1a_cnt_blk.address_space_id,
-                    s_fadt.x_pm1b_cnt_blk.address, s_fadt.reset_supported ? "YES" : "NO",
+                    s_fadt.pm1a_gas_valid, s_fadt.x_pm1b_cnt_blk.address, s_fadt.pm1b_present,
+                    s_fadt.reset_supported ? "YES" : "NO",
                     s_fadt.dsdt_phys);
 
     /* Parse DSDT table if located */

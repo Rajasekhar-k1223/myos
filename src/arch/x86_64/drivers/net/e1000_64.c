@@ -652,3 +652,32 @@ void e1000_test(void) {
     serial64_print("[E1000-TEST] ALL 14 E1000 TEST ITEMS PASSED.\n");
     serial64_print("[E1000-TEST] ==================================================\n\n");
 }
+
+int e1000_quiesce(void) {
+    if (!s_e1000.initialized || !s_e1000.mmio_virt) {
+        return 0;
+    }
+
+    serial64_print("[E1000] Quiescing Intel e1000 controller DMA engines...\n");
+
+    /* 1. Mask all interrupt sources */
+    e1000_write(E1000_REG_IMC, 0xFFFFFFFF);
+    (void)e1000_read(E1000_REG_ICR); /* Read-to-clear pending interrupts */
+
+    /* 2. Disable Receive DMA engine (clear RCTL.EN) */
+    uint32_t rctl = e1000_read(E1000_REG_RCTL);
+    e1000_write(E1000_REG_RCTL, rctl & ~E1000_RCTL_EN);
+
+    /* 3. Disable Transmit DMA engine (clear TCTL.EN) */
+    uint32_t tctl = e1000_read(E1000_REG_TCTL);
+    e1000_write(E1000_REG_TCTL, tctl & ~E1000_TCTL_EN);
+
+    /* 4. Small delay to allow any bus master transactions in flight to drain */
+    for (volatile int i = 0; i < 10000; i++) {
+        __asm__ volatile ("pause");
+    }
+
+    s_e1000.link_up = false;
+    serial64_print("[E1000] Controller DMA engines stopped and interrupts masked.\n");
+    return 0;
+}
