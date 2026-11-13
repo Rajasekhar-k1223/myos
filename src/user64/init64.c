@@ -32,6 +32,17 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    /* Ensure default network configuration exists */
+    stat_t net_st;
+    if (sys_stat("/etc/elsea/network.conf", &net_st) != 0) {
+        net_config_t default_net;
+        memset(&default_net, 0, sizeof(default_net));
+        strncpy(default_net.name, "eth0", sizeof(default_net.name) - 1);
+        default_net.use_dhcp = true;
+        net_config_save_atomic("/etc/elsea/network.conf", &default_net);
+        printf("[INIT64] Created default /etc/elsea/network.conf (DHCP mode)\n");
+    }
+
     /* Create marker file for persistence verification across cold boots */
     const char* marker_path = "/var/userspace_marker.txt";
     const char* marker_content = "ELSEA_OS_X86_64_USERSPACE_PERSISTENCE_CONFIRMED\nPID1_ACTIVE=TRUE\nDESKTOP_ACTIVE=TRUE\n";
@@ -72,6 +83,17 @@ int main(int argc, char* argv[]) {
             sys_sleep(50);
         }
         printf("[INIT64] User-Space Socket Verification finished with exit code %d\n", sock_status);
+    }
+
+    /* Run Network Manager User-Space Test Suite in Ring 3 */
+    printf("[INIT64] Launching Network Manager Verification (/bin/test_netmgr64.elf)...\n");
+    int netmgr_pid = sys_exec("/bin/test_netmgr64.elf");
+    if (netmgr_pid > 0) {
+        int netmgr_status = 0;
+        while (sys_wait(netmgr_pid, &netmgr_status) == -11) {
+            sys_sleep(50);
+        }
+        printf("[INIT64] Network Manager Verification finished with exit code %d\n", netmgr_status);
     }
 
     /* Run Diagnostic Shell in Ring 3 */

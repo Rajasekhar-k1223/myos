@@ -9,6 +9,10 @@
 #include "shared/vfs/vfs.h"
 #include "../net/socket64.h"
 #include "../net/net_device.h"
+#include "../net/netif64.h"
+#include "../net/icmp64.h"
+#include "../net/dns64.h"
+#include "../net/dhcp64.h"
 #include <string.h>
 
 #define USER_SPACE_MIN 0x0000000000200000ULL
@@ -1309,6 +1313,275 @@ void syscall64_handler(registers64_t* regs) {
             }
 
             regs->rax = ready;
+            break;
+        }
+
+        case SYS_NET_INFO: {
+            const char* u_ifname = (const char*)regs->rdi;
+            net_info_t* u_info = (net_info_t*)regs->rsi;
+
+            if (!u_info) {
+                regs->rax = (uint64_t)-22; /* -EINVAL */
+                break;
+            }
+
+            char kifname[16] = {0};
+            if (u_ifname) {
+                if (is_user_call) {
+                    if (copy_from_user64(kifname, u_ifname, sizeof(kifname) - 1) != 0) {
+                        regs->rax = (uint64_t)-14; /* -EFAULT */
+                        break;
+                    }
+                } else {
+                    strncpy(kifname, u_ifname, sizeof(kifname) - 1);
+                }
+            }
+
+            netif_t* nif = (kifname[0] != '\0') ? netif_get_by_name(kifname) : netif_get_default();
+            if (!nif) {
+                regs->rax = (uint64_t)-19; /* -ENODEV */
+                break;
+            }
+
+            net_info_t kinfo;
+            memset(&kinfo, 0, sizeof(kinfo));
+            strncpy(kinfo.name, nif->name, sizeof(kinfo.name) - 1);
+            if (nif->device) {
+                strncpy(kinfo.driver, nif->device->driver_name[0] ? nif->device->driver_name : "Unknown", sizeof(kinfo.driver) - 1);
+                memcpy(kinfo.mac, nif->device->mac_addr, 6);
+                kinfo.link_up = nif->device->link_up && nif->is_up;
+                kinfo.speed_mbps = nif->device->speed_mbps;
+                kinfo.full_duplex = nif->device->full_duplex;
+                kinfo.tx_packets = nif->device->tx_packets;
+                kinfo.tx_bytes = nif->device->tx_bytes;
+                kinfo.tx_errors = nif->device->tx_errors;
+                kinfo.tx_dropped = nif->device->tx_dropped;
+                kinfo.rx_packets = nif->device->rx_packets;
+                kinfo.rx_bytes = nif->device->rx_bytes;
+                kinfo.rx_errors = nif->device->rx_errors;
+                kinfo.rx_dropped = nif->device->rx_dropped;
+            } else {
+                strncpy(kinfo.driver, "Unknown", sizeof(kinfo.driver) - 1);
+                kinfo.link_up = nif->is_up;
+            }
+
+            kinfo.dhcp_enabled = nif->dhcp_enabled;
+            kinfo.dhcp_state = (uint32_t)nif->dhcp_state;
+            memcpy(kinfo.ip_addr, nif->ip_addr, 4);
+            memcpy(kinfo.netmask, nif->netmask, 4);
+            memcpy(kinfo.gateway, nif->gateway, 4);
+            memcpy(kinfo.dns_primary, nif->dns_servers[0], 4);
+            memcpy(kinfo.dns_secondary, nif->dns_servers[1], 4);
+            memcpy(kinfo.dhcp_server, nif->dhcp_server, 4);
+            kinfo.lease_sec = nif->lease_duration_sec;
+
+            if (is_user_call) {
+                if (copy_to_user64(u_info, &kinfo, sizeof(kinfo)) != 0) {
+                    regs->rax = (uint64_t)-14; /* -EFAULT */
+                    break;
+                }
+            } else {
+                memcpy(u_info, &kinfo, sizeof(kinfo));
+            }
+
+            regs->rax = 0;
+            break;
+        }
+
+        case SYS_NET_CONFIG: {
+            const net_config_t* u_cfg = (const net_config_t*)regs->rdi;
+            if (!u_cfg) {
+                regs->rax = (uint64_t)-22; /* -EINVAL */
+                break;
+            }
+
+            /* Authorization check: UID must be 0 (root/administrator) */
+            if (cur && cur->uid != 0) {
+                regs->rax = (uint64_t)-1; /* -EPERM */
+                break;
+            }
+
+            net_config_t kcfg;
+            if (is_user_call) {
+                if (copy_from_user64(&kcfg, u_cfg, sizeof(kcfg)) != 0) {
+                    regs->rax = (uint64_t)-14; /* -EFAULT */
+                    break;
+                }
+            } else {
+                memcpy(&kcfg, u_cfg, sizeof(kcfg));
+            }
+
+            netif_t* nif = (kcfg.name[0] != '\0') ? netif_get_by_name(kcfg.name) : netif_get_default();
+            if (!nif) {
+                regs->rax = (uint64_t)-19; /* -ENODEV */
+                break;
+            }
+
+            if (kcfg.use_dhcp) {
+                int res = netif_renew_dhcp(nif);
+                regs->rax = (res == 0) ? 0 : (uint64_t)-110;
+            } else {
+                int res = netif_apply_static(nif, kcfg.ip_addr, kcfg.netmask, kcfg.gateway,
+                                             kcfg.dns_primary, kcfg.dns_secondary);
+                regs->rax = (uint64_t)res;
+            }
+            break;
+        }
+
+        case SYS_NET_PING: {
+            net_ping_req_t* u_req = (net_ping_req_t*)regs->rdi;
+            if (!u_req) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            net_ping_req_t kreq;
+            if (is_user_call) {
+                if (copy_from_user64(&kreq, u_req, sizeof(kreq)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(&kreq, u_req, sizeof(kreq));
+            }
+
+            if (kreq.count == 0) kreq.count = 4;
+            if (kreq.count > 10) kreq.count = 10;
+            if (kreq.timeout_ms == 0) kreq.timeout_ms = 1000;
+
+            ping_stats_t pstats;
+            memset(&pstats, 0, sizeof(pstats));
+            int res = icmp64_ping(kreq.target_ip, kreq.count, kreq.timeout_ms, &pstats);
+
+            kreq.transmitted = pstats.packets_transmitted;
+            kreq.received = pstats.packets_received;
+            kreq.loss_pct = pstats.packet_loss_pct;
+            kreq.min_rtt_ms = pstats.min_rtt_ms;
+            kreq.max_rtt_ms = pstats.max_rtt_ms;
+            kreq.avg_rtt_ms = pstats.avg_rtt_ms;
+
+            if (is_user_call) {
+                if (copy_to_user64(u_req, &kreq, sizeof(kreq)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(u_req, &kreq, sizeof(kreq));
+            }
+
+            regs->rax = (uint64_t)res;
+            break;
+        }
+
+        case SYS_NET_DNS_LOOKUP: {
+            net_dns_req_t* u_req = (net_dns_req_t*)regs->rdi;
+            if (!u_req) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+
+            net_dns_req_t kreq;
+            if (is_user_call) {
+                if (copy_from_user64(&kreq, u_req, sizeof(kreq)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(&kreq, u_req, sizeof(kreq));
+            }
+
+            kreq.domain[sizeof(kreq.domain) - 1] = '\0';
+            if (kreq.timeout_ms == 0) kreq.timeout_ms = 2000;
+
+            uint8_t ip_res[4] = {0};
+            uint64_t t0 = scheduler64_get_ticks();
+            int res = dns_lookup_ex(kreq.domain, kreq.dns_server, kreq.timeout_ms, ip_res);
+            uint64_t t1 = scheduler64_get_ticks();
+
+            memcpy(kreq.ip_out, ip_res, 4);
+            kreq.rcode = res;
+            kreq.rtt_ms = (uint32_t)((t1 - t0) * 10);
+
+            if (is_user_call) {
+                if (copy_to_user64(u_req, &kreq, sizeof(kreq)) != 0) {
+                    regs->rax = (uint64_t)-14;
+                    break;
+                }
+            } else {
+                memcpy(u_req, &kreq, sizeof(kreq));
+            }
+
+            regs->rax = (uint64_t)res;
+            break;
+        }
+
+        case SYS_NET_CONNS: {
+            net_conn_info_t* u_conns = (net_conn_info_t*)regs->rdi;
+            int max_conns = (int)regs->rsi;
+            if (!u_conns || max_conns <= 0) {
+                regs->rax = (uint64_t)-22;
+                break;
+            }
+            if (max_conns > 32) max_conns = 32;
+
+            net_conn_info_t kconns[32];
+            int count = socket64_get_connections(kconns, max_conns);
+
+            if (count > 0) {
+                if (is_user_call) {
+                    if (copy_to_user64(u_conns, kconns, count * sizeof(net_conn_info_t)) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    memcpy(u_conns, kconns, count * sizeof(net_conn_info_t));
+                }
+            }
+
+            regs->rax = (uint64_t)count;
+            break;
+        }
+
+        case SYS_NET_DHCP_RENEW: {
+            const char* u_ifname = (const char*)regs->rdi;
+            /* Authorization check: UID must be 0 (root/administrator) */
+            if (cur && cur->uid != 0) {
+                regs->rax = (uint64_t)-1; /* -EPERM */
+                break;
+            }
+
+            char kifname[16] = {0};
+            if (u_ifname) {
+                if (is_user_call) {
+                    if (copy_from_user64(kifname, u_ifname, sizeof(kifname) - 1) != 0) {
+                        regs->rax = (uint64_t)-14;
+                        break;
+                    }
+                } else {
+                    strncpy(kifname, u_ifname, sizeof(kifname) - 1);
+                }
+            }
+
+            netif_t* nif = (kifname[0] != '\0') ? netif_get_by_name(kifname) : netif_get_default();
+            if (!nif) {
+                regs->rax = (uint64_t)-19;
+                break;
+            }
+
+            int res = netif_renew_dhcp(nif);
+            regs->rax = (uint64_t)res;
+            break;
+        }
+
+        case SYS_SETUID: {
+            uint32_t new_uid = (uint32_t)regs->rdi;
+            int res = process64_setuid(new_uid);
+            regs->rax = (uint64_t)res;
+            break;
+        }
+
+        case SYS_GETUID: {
+            regs->rax = (uint64_t)process64_getuid();
             break;
         }
 

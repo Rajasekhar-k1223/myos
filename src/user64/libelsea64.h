@@ -46,6 +46,16 @@
 #define SYS_SETSOCKOPT    37
 #define SYS_POLL          38
 
+/* Network Manager Syscalls (Sprint 6 Phase 8) */
+#define SYS_NET_INFO      39
+#define SYS_NET_CONFIG    40
+#define SYS_NET_PING      41
+#define SYS_NET_DNS_LOOKUP 42
+#define SYS_NET_CONNS     43
+#define SYS_NET_DHCP_RENEW 44
+#define SYS_SETUID        45
+#define SYS_GETUID        46
+
 /* Sockets API Constants & Types */
 #define AF_UNSPEC       0
 #define AF_INET         2
@@ -211,6 +221,94 @@ int sys_getpeername(int sockfd, struct sockaddr *addr, socklen_t *addrlen);
 int sys_getsockopt(int sockfd, int level, int optname, void *optval, socklen_t *optlen);
 int sys_setsockopt(int sockfd, int level, int optname, const void *optval, socklen_t optlen);
 int sys_poll(struct pollfd *fds, nfds_t nfds, int timeout);
+
+/* Network Manager Structures (Sprint 6 Phase 8) */
+typedef struct {
+    char     name[16];
+    char     driver[32];
+    uint8_t  mac[6];
+    bool     link_up;
+    uint32_t speed_mbps;
+    bool     full_duplex;
+    bool     dhcp_enabled;
+    uint32_t dhcp_state;
+    uint8_t  ip_addr[4];
+    uint8_t  netmask[4];
+    uint8_t  gateway[4];
+    uint8_t  dns_primary[4];
+    uint8_t  dns_secondary[4];
+    uint8_t  dhcp_server[4];
+    uint32_t lease_sec;
+    uint64_t tx_packets;
+    uint64_t tx_bytes;
+    uint64_t tx_errors;
+    uint64_t tx_dropped;
+    uint64_t rx_packets;
+    uint64_t rx_bytes;
+    uint64_t rx_errors;
+    uint64_t rx_dropped;
+} net_info_t;
+
+typedef struct {
+    char     name[16];
+    bool     use_dhcp;
+    uint8_t  ip_addr[4];
+    uint8_t  netmask[4];
+    uint8_t  gateway[4];
+    uint8_t  dns_primary[4];
+    uint8_t  dns_secondary[4];
+} net_config_t;
+
+typedef struct {
+    uint8_t  target_ip[4];
+    uint32_t count;
+    uint32_t timeout_ms;
+    uint32_t transmitted;
+    uint32_t received;
+    uint32_t loss_pct;
+    uint32_t min_rtt_ms;
+    uint32_t max_rtt_ms;
+    uint32_t avg_rtt_ms;
+} net_ping_req_t;
+
+typedef struct {
+    char     domain[128];
+    uint8_t  dns_server[4];
+    uint32_t timeout_ms;
+    uint8_t  ip_out[4];
+    int      rcode;
+    uint32_t rtt_ms;
+} net_dns_req_t;
+
+typedef struct {
+    int      id;
+    uint32_t pid;
+    int      domain;
+    int      type;
+    int      protocol;
+    int      state;
+    uint8_t  local_ip[4];
+    uint16_t local_port;
+    uint8_t  remote_ip[4];
+    uint16_t remote_port;
+    uint64_t tx_bytes;
+    uint64_t rx_bytes;
+} net_conn_info_t;
+
+/* Network Manager Syscall Wrappers */
+int sys_net_get_info(const char* ifname, net_info_t* info);
+int sys_net_set_config(const net_config_t* config);
+int sys_net_ping(net_ping_req_t* req);
+int sys_net_dns_lookup(net_dns_req_t* req);
+int sys_net_get_conns(net_conn_info_t* conns, int max_conns);
+int sys_net_dhcp_renew(const char* ifname);
+int sys_setuid(uint32_t uid);
+uint32_t sys_getuid(void);
+
+/* Network Configuration File Helpers */
+int net_config_load(const char* path, net_config_t* cfg);
+int net_config_save_atomic(const char* path, const net_config_t* cfg);
+int net_config_restore_or_recover(const char* path, net_config_t* cfg);
 
 /* Socket helper utilities */
 uint16_t htons(uint16_t val);

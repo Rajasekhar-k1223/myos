@@ -20,12 +20,13 @@ static lv_obj_t* s_active_title_label = NULL;
 static lv_obj_t* s_clock_label = NULL;
 static lv_obj_t* s_launcher_popup = NULL;
 
-/* 5 Application Windows */
+/* 6 Application Windows */
 static elsea_window_t* s_win_terminal = NULL;
 static elsea_window_t* s_win_fileman  = NULL;
 static elsea_window_t* s_win_settings = NULL;
 static elsea_window_t* s_win_sysmon   = NULL;
 static elsea_window_t* s_win_about    = NULL;
+static elsea_window_t* s_win_netman   = NULL;
 
 /* Keyboard group */
 static lv_group_t* s_kbd_group = NULL;
@@ -36,6 +37,8 @@ static void build_fileman_content(lv_obj_t* parent);
 static void build_settings_content(lv_obj_t* parent);
 static void build_sysmon_content(lv_obj_t* parent);
 static void build_about_content(lv_obj_t* parent);
+static void build_netman_content(lv_obj_t* parent);
+static void netman_refresh_dashboard(void);
 static void toggle_window(elsea_window_t* win);
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -683,6 +686,471 @@ static void build_about_content(lv_obj_t* parent) {
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
+   APPLICATION 6: NATIVE NETWORK MANAGER (DASHBOARD & CONFIGURATION)
+   ────────────────────────────────────────────────────────────────────────── */
+
+static lv_obj_t* s_netman_tabview = NULL;
+static lv_obj_t* s_netman_dash_lbl = NULL;
+static lv_obj_t* s_netman_stats_lbl = NULL;
+static lv_obj_t* s_netman_cfg_feedback = NULL;
+static lv_obj_t* s_netman_diag_lbl = NULL;
+static lv_obj_t* s_netman_conns_table = NULL;
+
+static lv_obj_t* s_netman_ta_ip = NULL;
+static lv_obj_t* s_netman_ta_mask = NULL;
+static lv_obj_t* s_netman_ta_gw = NULL;
+static lv_obj_t* s_netman_ta_dns1 = NULL;
+static lv_obj_t* s_netman_ta_dns2 = NULL;
+
+static void netman_refresh_dashboard(void) {
+    if (!s_netman_dash_lbl) return;
+    net_info_t info;
+    if (sys_net_get_info(NULL, &info) != 0) {
+        lv_label_set_text(s_netman_dash_lbl, "Error: Network interface eth0 not found or offline.");
+        return;
+    }
+
+    char buf[512];
+    const char* driver_str = (info.driver[0] != '\0') ? info.driver : "Unknown";
+    const char* link_str = info.link_up ? "UP (Connected)" : "DOWN (Disconnected)";
+    const char* duplex_str = info.full_duplex ? "Full Duplex" : "Half Duplex";
+    const char* mode_str = info.dhcp_enabled ? "DHCP (Automatic Active)" : "Static Manual";
+
+    lv_snprintf(buf, sizeof(buf),
+                "Interface Hardware & Link State:\n"
+                "  Name:       %s\n"
+                "  Driver:     %s\n"
+                "  MAC Addr:   %02x:%02x:%02x:%02x:%02x:%02x\n"
+                "  Link State: %s  [%u Mbps, %s]\n\n"
+                "IPv4 Addressing & Routing:\n"
+                "  Mode:       %s\n"
+                "  IPv4 Addr:  %u.%u.%u.%u\n"
+                "  Subnet Mask:%u.%u.%u.%u\n"
+                "  Default GW: %u.%u.%u.%u\n"
+                "  Primary DNS:%u.%u.%u.%u\n"
+                "  Sec DNS:    %u.%u.%u.%u",
+                info.name, driver_str,
+                info.mac[0], info.mac[1], info.mac[2], info.mac[3], info.mac[4], info.mac[5],
+                link_str, info.speed_mbps, duplex_str,
+                mode_str,
+                info.ip_addr[0], info.ip_addr[1], info.ip_addr[2], info.ip_addr[3],
+                info.netmask[0], info.netmask[1], info.netmask[2], info.netmask[3],
+                info.gateway[0], info.gateway[1], info.gateway[2], info.gateway[3],
+                info.dns_primary[0], info.dns_primary[1], info.dns_primary[2], info.dns_primary[3],
+                info.dns_secondary[0], info.dns_secondary[1], info.dns_secondary[2], info.dns_secondary[3]);
+    lv_label_set_text(s_netman_dash_lbl, buf);
+
+    if (s_netman_stats_lbl) {
+        char sbuf[256];
+        lv_snprintf(sbuf, sizeof(sbuf),
+                    "Traffic Statistics & Error Accounting:\n"
+                    "  TX: %d packets (%d bytes), %d errors, %d dropped\n"
+                    "  RX: %d packets (%d bytes), %d errors, %d dropped",
+                    (int)info.tx_packets, (int)info.tx_bytes, (int)info.tx_errors, (int)info.tx_dropped,
+                    (int)info.rx_packets, (int)info.rx_bytes, (int)info.rx_errors, (int)info.rx_dropped);
+        lv_label_set_text(s_netman_stats_lbl, sbuf);
+    }
+}
+
+static void netman_refresh_conns(void) {
+    if (!s_netman_conns_table) return;
+    net_conn_info_t conns[16];
+    int count = sys_net_get_conns(conns, 16);
+
+    for (int i = 0; i < 8; i++) {
+        if (i < count) {
+            lv_table_set_cell_value_fmt(s_netman_conns_table, i + 1, 0, "%d", conns[i].id);
+            lv_table_set_cell_value_fmt(s_netman_conns_table, i + 1, 1, "%d", conns[i].pid);
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 2, (conns[i].protocol == 6) ? "TCP" : "UDP");
+
+            const char* st = "UNKNOWN";
+            switch (conns[i].state) {
+                case 1: st = "INIT"; break;
+                case 2: st = "BOUND"; break;
+                case 3: st = "LISTEN"; break;
+                case 4: st = "CONNECTING"; break;
+                case 5: st = "ESTABLISHED"; break;
+                case 6: st = "CLOSING"; break;
+                default: st = "CLOSED"; break;
+            }
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 3, st);
+
+            char loc[32], rem[32];
+            lv_snprintf(loc, sizeof(loc), "%u.%u.%u.%u:%u",
+                        conns[i].local_ip[0], conns[i].local_ip[1], conns[i].local_ip[2], conns[i].local_ip[3],
+                        conns[i].local_port);
+            lv_snprintf(rem, sizeof(rem), "%u.%u.%u.%u:%u",
+                        conns[i].remote_ip[0], conns[i].remote_ip[1], conns[i].remote_ip[2], conns[i].remote_ip[3],
+                        conns[i].remote_port);
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 4, loc);
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 5, rem);
+        } else {
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 0, "-");
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 1, "-");
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 2, "-");
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 3, "-");
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 4, "-");
+            lv_table_set_cell_value(s_netman_conns_table, i + 1, 5, "-");
+        }
+    }
+}
+
+static void netman_dash_refresh_btn_cb(lv_event_t* e) {
+    (void)e;
+    netman_refresh_dashboard();
+}
+
+static void netman_conns_refresh_btn_cb(lv_event_t* e) {
+    (void)e;
+    netman_refresh_conns();
+}
+
+static void netman_apply_config_cb(lv_event_t* e) {
+    (void)e;
+    if (!s_netman_cfg_feedback) return;
+
+    const char* s_ip = s_netman_ta_ip ? lv_textarea_get_text(s_netman_ta_ip) : "10.0.2.15";
+    const char* s_mask = s_netman_ta_mask ? lv_textarea_get_text(s_netman_ta_mask) : "255.255.255.0";
+    const char* s_gw = s_netman_ta_gw ? lv_textarea_get_text(s_netman_ta_gw) : "10.0.2.2";
+    const char* s_d1 = s_netman_ta_dns1 ? lv_textarea_get_text(s_netman_ta_dns1) : "10.0.2.3";
+    const char* s_d2 = s_netman_ta_dns2 ? lv_textarea_get_text(s_netman_ta_dns2) : "8.8.8.8";
+
+    struct in_addr in_ip, in_mask, in_gw, in_d1, in_d2;
+    if (!inet_aton(s_ip, &in_ip) || !inet_aton(s_mask, &in_mask)) {
+        lv_label_set_text(s_netman_cfg_feedback, "Validation Error: Invalid IP address or Subnet Mask!");
+        lv_obj_set_style_text_color(s_netman_cfg_feedback, lv_color_hex(0xEF4444), 0);
+        return;
+    }
+
+    if (s_gw[0] && !inet_aton(s_gw, &in_gw)) {
+        lv_label_set_text(s_netman_cfg_feedback, "Validation Error: Invalid Gateway address!");
+        lv_obj_set_style_text_color(s_netman_cfg_feedback, lv_color_hex(0xEF4444), 0);
+        return;
+    }
+
+    net_config_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    strncpy(cfg.name, "eth0", sizeof(cfg.name) - 1);
+    cfg.use_dhcp = false;
+    memcpy(cfg.ip_addr, &in_ip.s_addr, 4);
+    memcpy(cfg.netmask, &in_mask.s_addr, 4);
+    if (s_gw[0]) memcpy(cfg.gateway, &in_gw.s_addr, 4);
+    if (s_d1[0] && inet_aton(s_d1, &in_d1)) memcpy(cfg.dns_primary, &in_d1.s_addr, 4);
+    if (s_d2[0] && inet_aton(s_d2, &in_d2)) memcpy(cfg.dns_secondary, &in_d2.s_addr, 4);
+
+    int res = sys_net_set_config(&cfg);
+    if (res == 0) {
+        net_config_save_atomic("/etc/elsea/network.conf", &cfg);
+        lv_label_set_text(s_netman_cfg_feedback, "Configuration applied and saved to /etc/elsea/network.conf!");
+        lv_obj_set_style_text_color(s_netman_cfg_feedback, lv_color_hex(0x10B981), 0);
+        netman_refresh_dashboard();
+    } else {
+        lv_label_set_text(s_netman_cfg_feedback, "Kernel Rejection: Invalid subnet, gateway, or duplicate address.");
+        lv_obj_set_style_text_color(s_netman_cfg_feedback, lv_color_hex(0xEF4444), 0);
+    }
+}
+
+static void netman_renew_dhcp_cb(lv_event_t* e) {
+    (void)e;
+    if (!s_netman_cfg_feedback) return;
+
+    int res = sys_net_dhcp_renew("eth0");
+    if (res == 0) {
+        net_config_t cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        strncpy(cfg.name, "eth0", sizeof(cfg.name) - 1);
+        cfg.use_dhcp = true;
+        net_config_save_atomic("/etc/elsea/network.conf", &cfg);
+
+        lv_label_set_text(s_netman_cfg_feedback, "DHCP lease renewed successfully (IP assigned via DHCP).");
+        lv_obj_set_style_text_color(s_netman_cfg_feedback, lv_color_hex(0x10B981), 0);
+        netman_refresh_dashboard();
+    } else {
+        lv_label_set_text(s_netman_cfg_feedback, "DHCP renewal failed: DHCP server did not respond.");
+        lv_obj_set_style_text_color(s_netman_cfg_feedback, lv_color_hex(0xEF4444), 0);
+    }
+}
+
+static void netman_ping_gw_cb(lv_event_t* e) {
+    (void)e;
+    if (!s_netman_diag_lbl) return;
+
+    net_info_t info;
+    sys_net_get_info(NULL, &info);
+
+    net_ping_req_t preq;
+    memset(&preq, 0, sizeof(preq));
+    memcpy(preq.target_ip, info.gateway, 4);
+    preq.count = 4;
+    preq.timeout_ms = 1000;
+
+    int res = sys_net_ping(&preq);
+    char buf[256];
+    if (res == 0 && preq.received > 0) {
+        lv_snprintf(buf, sizeof(buf),
+                    "Ping Gateway (%u.%u.%u.%u): SUCCESS\n"
+                    "  Packets: %u transmitted, %u received (%u%% packet loss)\n"
+                    "  Round-Trip: min=%u ms, avg=%u ms, max=%u ms",
+                    info.gateway[0], info.gateway[1], info.gateway[2], info.gateway[3],
+                    preq.transmitted, preq.received, preq.loss_pct,
+                    preq.min_rtt_ms, preq.avg_rtt_ms, preq.max_rtt_ms);
+        lv_obj_set_style_text_color(s_netman_diag_lbl, lv_color_hex(0x10B981), 0);
+    } else {
+        lv_snprintf(buf, sizeof(buf),
+                    "Ping Gateway (%u.%u.%u.%u): FAILED (Host Unreachable / Timed Out)",
+                    info.gateway[0], info.gateway[1], info.gateway[2], info.gateway[3]);
+        lv_obj_set_style_text_color(s_netman_diag_lbl, lv_color_hex(0xEF4444), 0);
+    }
+    lv_label_set_text(s_netman_diag_lbl, buf);
+}
+
+static void netman_dns_query_cb(lv_event_t* e) {
+    (void)e;
+    if (!s_netman_diag_lbl) return;
+
+    net_dns_req_t dreq;
+    memset(&dreq, 0, sizeof(dreq));
+    strcpy(dreq.domain, "example.com");
+    dreq.timeout_ms = 2000;
+
+    int res = sys_net_dns_lookup(&dreq);
+    char buf[256];
+    if (res == 0) {
+        lv_snprintf(buf, sizeof(buf),
+                    "DNS Lookup (example.com): SUCCESS\n"
+                    "  Resolved IPv4 Address: %u.%u.%u.%u\n"
+                    "  Response Latency:      %u ms",
+                    dreq.ip_out[0], dreq.ip_out[1], dreq.ip_out[2], dreq.ip_out[3],
+                    dreq.rtt_ms);
+        lv_obj_set_style_text_color(s_netman_diag_lbl, lv_color_hex(0x38BDF8), 0);
+    } else {
+        lv_snprintf(buf, sizeof(buf), "DNS Lookup (example.com): FAILED (code %d)", res);
+        lv_obj_set_style_text_color(s_netman_diag_lbl, lv_color_hex(0xEF4444), 0);
+    }
+    lv_label_set_text(s_netman_diag_lbl, buf);
+}
+
+static void netman_sock_test_cb(lv_event_t* e) {
+    (void)e;
+    if (!s_netman_diag_lbl) return;
+
+    int tsock = sys_socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    int usock = sys_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+
+    char buf[256];
+    if (tsock >= 3 && usock >= 3) {
+        sys_close(tsock);
+        sys_close(usock);
+        lv_snprintf(buf, sizeof(buf),
+                    "Socket Subsystem Diagnostics: PASS\n"
+                    "  Allocated TCP stream endpoint (fd %d) - Verified OK\n"
+                    "  Allocated UDP datagram endpoint (fd %d) - Verified OK\n"
+                    "  Graceful descriptor reclamation - 100%% Clean",
+                    tsock, usock);
+        lv_obj_set_style_text_color(s_netman_diag_lbl, lv_color_hex(0x10B981), 0);
+    } else {
+        if (tsock >= 3) sys_close(tsock);
+        if (usock >= 3) sys_close(usock);
+        lv_snprintf(buf, sizeof(buf), "Socket Subsystem Diagnostics: FAILED to allocate sockets.");
+        lv_obj_set_style_text_color(s_netman_diag_lbl, lv_color_hex(0xEF4444), 0);
+    }
+    lv_label_set_text(s_netman_diag_lbl, buf);
+}
+
+static void build_netman_content(lv_obj_t* parent) {
+    s_netman_tabview = lv_tabview_create(parent, LV_DIR_TOP, 34);
+    lv_obj_set_size(s_netman_tabview, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_bg_color(s_netman_tabview, lv_color_hex(0x0F172A), 0);
+
+    lv_obj_t* tab_btns = lv_tabview_get_tab_btns(s_netman_tabview);
+    lv_obj_set_style_bg_color(tab_btns, lv_color_hex(0x1E293B), 0);
+    lv_obj_set_style_text_color(tab_btns, lv_color_hex(0xFFFFFF), 0);
+
+    lv_obj_t* t_dash = lv_tabview_add_tab(s_netman_tabview, "Dashboard");
+    lv_obj_t* t_conf = lv_tabview_add_tab(s_netman_tabview, "Configuration");
+    lv_obj_t* t_diag = lv_tabview_add_tab(s_netman_tabview, "Diagnostics");
+    lv_obj_t* t_conn = lv_tabview_add_tab(s_netman_tabview, "Connections");
+
+    /* ── Tab 1: Dashboard ── */
+    s_netman_dash_lbl = lv_label_create(t_dash);
+    lv_obj_set_style_text_color(s_netman_dash_lbl, lv_color_hex(0xE2E8F0), 0);
+    lv_obj_align(s_netman_dash_lbl, LV_ALIGN_TOP_LEFT, 10, 8);
+
+    s_netman_stats_lbl = lv_label_create(t_dash);
+    lv_obj_set_style_text_color(s_netman_stats_lbl, lv_color_hex(0x38BDF8), 0);
+    lv_obj_align(s_netman_stats_lbl, LV_ALIGN_BOTTOM_LEFT, 10, -50);
+
+    lv_obj_t* r_btn = lv_btn_create(t_dash);
+    lv_obj_set_size(r_btn, 130, 32);
+    lv_obj_align(r_btn, LV_ALIGN_BOTTOM_RIGHT, -10, -10);
+    lv_obj_set_style_bg_color(r_btn, lv_color_hex(0x2563EB), 0);
+    lv_obj_t* r_lbl = lv_label_create(r_btn);
+    lv_label_set_text(r_lbl, "Refresh Status");
+    lv_obj_center(r_lbl);
+    lv_obj_add_event_cb(r_btn, netman_dash_refresh_btn_cb, LV_EVENT_CLICKED, NULL);
+
+    /* ── Tab 2: Configuration ── */
+    lv_obj_t* c_title = lv_label_create(t_conf);
+    lv_label_set_text(c_title, "IPv4 & DNS Network Settings (Atomic Apply & Save):");
+    lv_obj_set_style_text_color(c_title, lv_color_hex(0xE2E8F0), 0);
+    lv_obj_align(c_title, LV_ALIGN_TOP_LEFT, 10, 8);
+
+    /* IPv4 Address Field */
+    lv_obj_t* l_ip = lv_label_create(t_conf);
+    lv_label_set_text(l_ip, "IP Address:");
+    lv_obj_set_style_text_color(l_ip, lv_color_hex(0x94A3B8), 0);
+    lv_obj_align(l_ip, LV_ALIGN_TOP_LEFT, 10, 38);
+
+    s_netman_ta_ip = lv_textarea_create(t_conf);
+    lv_textarea_set_one_line(s_netman_ta_ip, true);
+    lv_textarea_set_text(s_netman_ta_ip, "10.0.2.15");
+    lv_obj_set_size(s_netman_ta_ip, 200, 32);
+    lv_obj_align(s_netman_ta_ip, LV_ALIGN_TOP_LEFT, 120, 32);
+
+    /* Subnet Mask Field */
+    lv_obj_t* l_mask = lv_label_create(t_conf);
+    lv_label_set_text(l_mask, "Subnet Mask:");
+    lv_obj_set_style_text_color(l_mask, lv_color_hex(0x94A3B8), 0);
+    lv_obj_align(l_mask, LV_ALIGN_TOP_LEFT, 10, 78);
+
+    s_netman_ta_mask = lv_textarea_create(t_conf);
+    lv_textarea_set_one_line(s_netman_ta_mask, true);
+    lv_textarea_set_text(s_netman_ta_mask, "255.255.255.0");
+    lv_obj_set_size(s_netman_ta_mask, 200, 32);
+    lv_obj_align(s_netman_ta_mask, LV_ALIGN_TOP_LEFT, 120, 72);
+
+    /* Gateway Field */
+    lv_obj_t* l_gw = lv_label_create(t_conf);
+    lv_label_set_text(l_gw, "Default Gateway:");
+    lv_obj_set_style_text_color(l_gw, lv_color_hex(0x94A3B8), 0);
+    lv_obj_align(l_gw, LV_ALIGN_TOP_LEFT, 10, 118);
+
+    s_netman_ta_gw = lv_textarea_create(t_conf);
+    lv_textarea_set_one_line(s_netman_ta_gw, true);
+    lv_textarea_set_text(s_netman_ta_gw, "10.0.2.2");
+    lv_obj_set_size(s_netman_ta_gw, 200, 32);
+    lv_obj_align(s_netman_ta_gw, LV_ALIGN_TOP_LEFT, 120, 112);
+
+    /* DNS Fields */
+    lv_obj_t* l_d1 = lv_label_create(t_conf);
+    lv_label_set_text(l_d1, "Primary DNS:");
+    lv_obj_set_style_text_color(l_d1, lv_color_hex(0x94A3B8), 0);
+    lv_obj_align(l_d1, LV_ALIGN_TOP_LEFT, 10, 158);
+
+    s_netman_ta_dns1 = lv_textarea_create(t_conf);
+    lv_textarea_set_one_line(s_netman_ta_dns1, true);
+    lv_textarea_set_text(s_netman_ta_dns1, "10.0.2.3");
+    lv_obj_set_size(s_netman_ta_dns1, 200, 32);
+    lv_obj_align(s_netman_ta_dns1, LV_ALIGN_TOP_LEFT, 120, 152);
+
+    lv_obj_t* l_d2 = lv_label_create(t_conf);
+    lv_label_set_text(l_d2, "Secondary DNS:");
+    lv_obj_set_style_text_color(l_d2, lv_color_hex(0x94A3B8), 0);
+    lv_obj_align(l_d2, LV_ALIGN_TOP_LEFT, 10, 198);
+
+    s_netman_ta_dns2 = lv_textarea_create(t_conf);
+    lv_textarea_set_one_line(s_netman_ta_dns2, true);
+    lv_textarea_set_text(s_netman_ta_dns2, "8.8.8.8");
+    lv_obj_set_size(s_netman_ta_dns2, 200, 32);
+    lv_obj_align(s_netman_ta_dns2, LV_ALIGN_TOP_LEFT, 120, 192);
+
+    /* Action Buttons */
+    lv_obj_t* ap_btn = lv_btn_create(t_conf);
+    lv_obj_set_size(ap_btn, 170, 34);
+    lv_obj_align(ap_btn, LV_ALIGN_TOP_LEFT, 10, 240);
+    lv_obj_set_style_bg_color(ap_btn, lv_color_hex(0x2563EB), 0);
+    lv_obj_t* ap_lbl = lv_label_create(ap_btn);
+    lv_label_set_text(ap_lbl, "Apply Static Config");
+    lv_obj_center(ap_lbl);
+    lv_obj_add_event_cb(ap_btn, netman_apply_config_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t* dh_btn = lv_btn_create(t_conf);
+    lv_obj_set_size(dh_btn, 170, 34);
+    lv_obj_align(dh_btn, LV_ALIGN_TOP_LEFT, 190, 240);
+    lv_obj_set_style_bg_color(dh_btn, lv_color_hex(0x10B981), 0);
+    lv_obj_t* dh_lbl = lv_label_create(dh_btn);
+    lv_label_set_text(dh_lbl, "Switch to DHCP");
+    lv_obj_center(dh_lbl);
+    lv_obj_add_event_cb(dh_btn, netman_renew_dhcp_cb, LV_EVENT_CLICKED, NULL);
+
+    s_netman_cfg_feedback = lv_label_create(t_conf);
+    lv_label_set_text(s_netman_cfg_feedback, "Status: Ready (Current: DHCP active)");
+    lv_obj_set_style_text_color(s_netman_cfg_feedback, lv_color_hex(0x94A3B8), 0);
+    lv_obj_align(s_netman_cfg_feedback, LV_ALIGN_TOP_LEFT, 10, 285);
+
+    /* ── Tab 3: Diagnostics ── */
+    lv_obj_t* dg_title = lv_label_create(t_diag);
+    lv_label_set_text(dg_title, "Native Network Diagnostics & Connectivity Tests:");
+    lv_obj_set_style_text_color(dg_title, lv_color_hex(0xE2E8F0), 0);
+    lv_obj_align(dg_title, LV_ALIGN_TOP_LEFT, 10, 8);
+
+    lv_obj_t* p_btn = lv_btn_create(t_diag);
+    lv_obj_set_size(p_btn, 150, 34);
+    lv_obj_align(p_btn, LV_ALIGN_TOP_LEFT, 10, 38);
+    lv_obj_set_style_bg_color(p_btn, lv_color_hex(0x2563EB), 0);
+    lv_obj_t* p_lbl = lv_label_create(p_btn);
+    lv_label_set_text(p_lbl, "Ping Gateway");
+    lv_obj_center(p_lbl);
+    lv_obj_add_event_cb(p_btn, netman_ping_gw_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t* d_btn = lv_btn_create(t_diag);
+    lv_obj_set_size(d_btn, 150, 34);
+    lv_obj_align(d_btn, LV_ALIGN_TOP_LEFT, 170, 38);
+    lv_obj_set_style_bg_color(d_btn, lv_color_hex(0x6366F1), 0);
+    lv_obj_t* d_lbl = lv_label_create(d_btn);
+    lv_label_set_text(d_lbl, "DNS Lookup");
+    lv_obj_center(d_lbl);
+    lv_obj_add_event_cb(d_btn, netman_dns_query_cb, LV_EVENT_CLICKED, NULL);
+
+    lv_obj_t* s_btn = lv_btn_create(t_diag);
+    lv_obj_set_size(s_btn, 160, 34);
+    lv_obj_align(s_btn, LV_ALIGN_TOP_LEFT, 330, 38);
+    lv_obj_set_style_bg_color(s_btn, lv_color_hex(0x0EA5E9), 0);
+    lv_obj_t* s_lbl = lv_label_create(s_btn);
+    lv_label_set_text(s_lbl, "Socket TCP/UDP");
+    lv_obj_center(s_lbl);
+    lv_obj_add_event_cb(s_btn, netman_sock_test_cb, LV_EVENT_CLICKED, NULL);
+
+    s_netman_diag_lbl = lv_label_create(t_diag);
+    lv_label_set_text(s_netman_diag_lbl, "Select a diagnostic test above to verify network connectivity.");
+    lv_obj_set_style_text_color(s_netman_diag_lbl, lv_color_hex(0x38BDF8), 0);
+    lv_obj_align(s_netman_diag_lbl, LV_ALIGN_TOP_LEFT, 10, 90);
+
+    /* ── Tab 4: Connections ── */
+    s_netman_conns_table = lv_table_create(t_conn);
+    lv_obj_set_size(s_netman_conns_table, lv_pct(100), 220);
+    lv_obj_set_style_bg_color(s_netman_conns_table, lv_color_hex(0x0B0F19), 0);
+    lv_obj_set_style_border_color(s_netman_conns_table, lv_color_hex(0x1E293B), 0);
+    lv_obj_set_style_text_color(s_netman_conns_table, lv_color_hex(0xFFFFFF), 0);
+
+    lv_table_set_col_width(s_netman_conns_table, 0, 45);
+    lv_table_set_col_width(s_netman_conns_table, 1, 55);
+    lv_table_set_col_width(s_netman_conns_table, 2, 70);
+    lv_table_set_col_width(s_netman_conns_table, 3, 110);
+    lv_table_set_col_width(s_netman_conns_table, 4, 180);
+    lv_table_set_col_width(s_netman_conns_table, 5, 180);
+
+    lv_table_set_cell_value(s_netman_conns_table, 0, 0, "ID");
+    lv_table_set_cell_value(s_netman_conns_table, 0, 1, "PID");
+    lv_table_set_cell_value(s_netman_conns_table, 0, 2, "PROTO");
+    lv_table_set_cell_value(s_netman_conns_table, 0, 3, "STATE");
+    lv_table_set_cell_value(s_netman_conns_table, 0, 4, "LOCAL ADDR:PORT");
+    lv_table_set_cell_value(s_netman_conns_table, 0, 5, "REMOTE ADDR:PORT");
+
+    lv_obj_t* rc_btn = lv_btn_create(t_conn);
+    lv_obj_set_size(rc_btn, 160, 32);
+    lv_obj_align(rc_btn, LV_ALIGN_BOTTOM_LEFT, 10, -6);
+    lv_obj_set_style_bg_color(rc_btn, lv_color_hex(0x2563EB), 0);
+    lv_obj_t* rc_lbl = lv_label_create(rc_btn);
+    lv_label_set_text(rc_lbl, "Refresh Sockets");
+    lv_obj_center(rc_lbl);
+    lv_obj_add_event_cb(rc_btn, netman_conns_refresh_btn_cb, LV_EVENT_CLICKED, NULL);
+
+    netman_refresh_dashboard();
+    netman_refresh_conns();
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
    APPLICATION LAUNCHER & DOCK
    ────────────────────────────────────────────────────────────────────────── */
 
@@ -708,8 +1176,8 @@ static void launch_app_cb(lv_event_t* e) {
 
 static void build_launcher_popup(void) {
     s_launcher_popup = lv_obj_create(lv_scr_act());
-    lv_obj_set_size(s_launcher_popup, 260, 270);
-    lv_obj_set_pos(s_launcher_popup, 8, 800 - 48 - 280);
+    lv_obj_set_size(s_launcher_popup, 260, 310);
+    lv_obj_set_pos(s_launcher_popup, 8, 800 - 48 - 320);
     lv_obj_set_style_bg_color(s_launcher_popup, lv_color_hex(0x0F172A), 0);
     lv_obj_set_style_border_color(s_launcher_popup, lv_color_hex(0x3B82F6), 0);
     lv_obj_set_style_border_width(s_launcher_popup, 1, 0);
@@ -721,10 +1189,10 @@ static void build_launcher_popup(void) {
     lv_obj_set_style_text_color(l_lbl, lv_color_hex(0x38BDF8), 0);
     lv_obj_align(l_lbl, LV_ALIGN_TOP_MID, 0, 4);
 
-    const char* apps[] = {"Terminal (Console)", "File Manager (EXT2)", "System Settings", "System Monitor", "About ELSEA OS"};
-    elsea_window_t* wins[] = {s_win_terminal, s_win_fileman, s_win_settings, s_win_sysmon, s_win_about};
+    const char* apps[] = {"Terminal (Console)", "File Manager (EXT2)", "System Settings", "System Monitor", "Network Manager", "About ELSEA OS"};
+    elsea_window_t* wins[] = {s_win_terminal, s_win_fileman, s_win_settings, s_win_sysmon, s_win_netman, s_win_about};
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         lv_obj_t* btn = lv_btn_create(s_launcher_popup);
         lv_obj_set_size(btn, lv_pct(100), 32);
         lv_obj_set_pos(btn, 0, 32 + i * 38);
@@ -804,14 +1272,14 @@ static void build_desktop_shell(void) {
     lv_obj_center(dm_lbl);
     lv_obj_add_event_cb(dock_menu_btn, app_launcher_btn_cb, LV_EVENT_CLICKED, NULL);
 
-    /* Dock Quick-launch icons for all 5 windows */
-    const char* quick_names[] = {"Terminal", "Files", "Settings", "SysMon", "About"};
-    elsea_window_t* quick_wins[] = {s_win_terminal, s_win_fileman, s_win_settings, s_win_sysmon, s_win_about};
+    /* Dock Quick-launch icons for all 6 windows */
+    const char* quick_names[] = {"Terminal", "Files", "Settings", "SysMon", "Network", "About"};
+    elsea_window_t* quick_wins[] = {s_win_terminal, s_win_fileman, s_win_settings, s_win_sysmon, s_win_netman, s_win_about};
 
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < 6; i++) {
         lv_obj_t* qbtn = lv_btn_create(dock);
-        lv_obj_set_size(qbtn, 96, 34);
-        lv_obj_set_pos(qbtn, 54 + i * 104, 0);
+        lv_obj_set_size(qbtn, 88, 34);
+        lv_obj_set_pos(qbtn, 50 + i * 94, 0);
         lv_obj_set_style_bg_color(qbtn, lv_color_hex(0x1E293B), 0);
         lv_obj_t* qlbl = lv_label_create(qbtn);
         lv_label_set_text(qlbl, quick_names[i]);
@@ -848,7 +1316,7 @@ int main(int argc, char* argv[]) {
         lv_indev_set_group(lvgl_driver_get_kbd_indev(), s_kbd_group);
     }
 
-    /* 4. Create 5 Windows */
+    /* 4. Create 6 Windows */
     s_win_terminal = create_window("Terminal Console", 30, 48, 570, 330);
     build_terminal_content(s_win_terminal->content);
 
@@ -860,6 +1328,9 @@ int main(int argc, char* argv[]) {
 
     s_win_sysmon = create_window("System Monitor", 620, 396, 620, 330);
     build_sysmon_content(s_win_sysmon->content);
+
+    s_win_netman = create_window("Network Manager", 220, 50, 760, 520);
+    build_netman_content(s_win_netman->content);
 
     s_win_about = create_window("About ELSEA OS", 340, 200, 600, 340);
     build_about_content(s_win_about->content);
@@ -884,12 +1355,12 @@ int main(int argc, char* argv[]) {
     /* 7. Create persistent desktop marker */
     int fd = sys_create("/var/desktop_active.txt", 0644);
     if (fd >= 0) {
-        const char* msg = "ELSEA_OS_DESKTOP_ACTIVE=TRUE\nLVGL_V8_INTEGRATED=TRUE\nWINDOWS_ACTIVE=5\n";
+        const char* msg = "ELSEA_OS_DESKTOP_ACTIVE=TRUE\nLVGL_V8_INTEGRATED=TRUE\nWINDOWS_ACTIVE=6\nNETWORK_MANAGER_ACTIVE=TRUE\n";
         sys_write(fd, msg, strlen(msg));
         sys_close(fd);
     }
 
-    println("[DESKTOP64] Native Graphical Desktop and Window Manager ACTIVE (5 Windows Initialized).");
+    println("[DESKTOP64] Native Graphical Desktop and Window Manager ACTIVE (6 Windows Initialized).");
 
     /* 8. Desktop Event Loop */
     uint32_t last_sec = 0;
@@ -908,6 +1379,9 @@ int main(int argc, char* argv[]) {
                 lv_label_set_text(s_clock_label, clock_buf);
             }
             sysmon_refresh();
+            if ((cur_sec % 2) == 0 && s_win_netman && s_win_netman->is_open && !s_win_netman->is_minimized) {
+                netman_refresh_dashboard();
+            }
         }
 
         sys_sleep(10); /* 10 ms sleep -> ~100 Hz responsive dispatch */

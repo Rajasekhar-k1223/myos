@@ -55,6 +55,11 @@ typedef struct net_device {
 
     /* Driver Private Context */
     void*            priv;
+
+    /* Extended Hardware & Driver Info (Phase 8) */
+    char             driver_name[32];
+    uint32_t         speed_mbps;
+    bool             full_duplex;
 } net_device_t;
 
 int           net_device_register(net_device_t* dev);

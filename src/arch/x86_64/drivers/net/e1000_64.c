@@ -318,9 +318,12 @@ int e1000_init(void) {
 
     /* 10. Register with Network Device Manager */
     strncpy(s_e1000.net_dev.name, "eth0", sizeof(s_e1000.net_dev.name) - 1);
+    strncpy(s_e1000.net_dev.driver_name, "Intel 82540EM (e1000)", sizeof(s_e1000.net_dev.driver_name) - 1);
     memcpy(s_e1000.net_dev.mac_addr, s_e1000.mac, 6);
     s_e1000.net_dev.mtu = 1500;
     s_e1000.net_dev.link_up = s_e1000.link_up;
+    s_e1000.net_dev.speed_mbps = s_e1000.link_speed_mbps;
+    s_e1000.net_dev.full_duplex = s_e1000.full_duplex;
     s_e1000.net_dev.pci_segment = target->segment;
     s_e1000.net_dev.pci_bus = target->bus;
     s_e1000.net_dev.pci_slot = target->slot;

@@ -48,10 +48,14 @@ typedef struct process64 {
     uint32_t cpu_ticks;
 
     char cwd[128];
+    uint32_t uid;
+    uint32_t gid;
     proc_fd_t fds[MAX_FD_PER_PROCESS];
 } process64_t;
 
 void process64_init(void);
+int process64_setuid(uint32_t uid);
+uint32_t process64_getuid(void);
 process64_t* process64_create_user(const char* name, const char* vfs_path, uint32_t ppid);
 process64_t* process64_create_user_from_mem(const char* name, const void* elf_data, size_t size, uint32_t ppid);
 process64_t* process64_get(uint32_t pid);

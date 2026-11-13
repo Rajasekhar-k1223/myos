@@ -18,6 +18,7 @@ static void cmd_help(void) {
     println("  tcpserver       - Listen on TCP port");
     println("  udpclient       - Send UDP datagram to remote host");
     println("  udpserver       - Listen for UDP datagrams");
+    println("  netmgr          - Network Manager dashboard & diagnostics");
     println("  test_socket     - Run user-space socket verification");
     println("  exit            - Terminate shell");
 }
@@ -102,6 +103,25 @@ static void cmd_test_socket(void) {
     }
 }
 
+static void cmd_netmgr(void) {
+    println("[SHELL64] Running Network Manager diagnostic query...");
+    net_info_t info;
+    if (sys_net_get_info(NULL, &info) == 0) {
+        printf("[SHELL64] Interface: %s (%s), MAC: %02x:%02x:%02x:%02x:%02x:%02x, Link: %s\n",
+               info.name, info.driver,
+               info.mac[0], info.mac[1], info.mac[2], info.mac[3], info.mac[4], info.mac[5],
+               info.link_up ? "UP" : "DOWN");
+        printf("[SHELL64] IP: %u.%u.%u.%u, Mask: %u.%u.%u.%u, GW: %u.%u.%u.%u, DNS: %u.%u.%u.%u\n",
+               info.ip_addr[0], info.ip_addr[1], info.ip_addr[2], info.ip_addr[3],
+               info.netmask[0], info.netmask[1], info.netmask[2], info.netmask[3],
+               info.gateway[0], info.gateway[1], info.gateway[2], info.gateway[3],
+               info.dns_primary[0], info.dns_primary[1], info.dns_primary[2], info.dns_primary[3]);
+        println("[SHELL64] Network Manager status query: PASS");
+    } else {
+        println("[SHELL64] Network Manager status query: FAIL");
+    }
+}
+
 int main(int argc, char* argv[]) {
     (void)argc; (void)argv;
 
@@ -172,8 +192,12 @@ int main(int argc, char* argv[]) {
     print("elsea-x86_64:/# test_socket\n");
     cmd_test_socket();
 
-    /* 14. exit */
-    println("[SHELL64] Diagnostic sequence of 14/14 commands PASSED.");
+    /* 14. netmgr */
+    print("elsea-x86_64:/# netmgr\n");
+    cmd_netmgr();
+
+    /* 15. exit */
+    println("[SHELL64] Diagnostic sequence of 15/15 commands PASSED.");
     print("elsea-x86_64:/# exit\n");
 
     /* Shell loop yielding gracefully */

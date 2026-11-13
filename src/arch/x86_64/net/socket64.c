@@ -76,6 +76,31 @@ socket64_t* socket64_get(int sock_id) {
     return &s_sockets[sock_id];
 }
 
+int socket64_get_connections(net_conn_info_t* conns, int max_conns) {
+    if (!conns || max_conns <= 0) return 0;
+    uint64_t flags = spinlock64_acquire_irqsave(&s_socket_lock);
+    int count = 0;
+    for (int i = 0; i < SOCKET_MAX && count < max_conns; i++) {
+        if (!s_sockets[i].in_use) continue;
+        net_conn_info_t* c = &conns[count++];
+        memset(c, 0, sizeof(net_conn_info_t));
+        c->id = s_sockets[i].id;
+        c->pid = s_sockets[i].owner_pid;
+        c->domain = s_sockets[i].domain;
+        c->type = s_sockets[i].type;
+        c->protocol = s_sockets[i].protocol;
+        c->state = (int)s_sockets[i].state;
+        memcpy(c->local_ip, s_sockets[i].local_ip, 4);
+        c->local_port = s_sockets[i].local_port;
+        memcpy(c->remote_ip, s_sockets[i].remote_ip, 4);
+        c->remote_port = s_sockets[i].remote_port;
+        c->tx_bytes = 0;
+        c->rx_bytes = 0;
+    }
+    spinlock64_release_irqrestore(&s_socket_lock, flags);
+    return count;
+}
+
 /* ──────────────────────────────────────────────────────────────────────────
    Socket Creation & Lifecycle Operations
    ────────────────────────────────────────────────────────────────────────── */

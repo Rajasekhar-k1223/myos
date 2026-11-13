@@ -188,7 +188,23 @@ int         socket64_getsockopt(int sock_id, int level, int optname, void* optva
 int         socket64_setsockopt(int sock_id, int level, int optname, const void* optval, socklen_t optlen);
 int         socket64_poll(int sock_id, short events, short* revents);
 
+typedef struct {
+    int      id;
+    uint32_t pid;
+    int      domain;
+    int      type;
+    int      protocol;
+    int      state;
+    uint8_t  local_ip[4];
+    uint16_t local_port;
+    uint8_t  remote_ip[4];
+    uint16_t remote_port;
+    uint64_t tx_bytes;
+    uint64_t rx_bytes;
+} net_conn_info_t;
+
 socket64_t* socket64_get(int sock_id);
+int         socket64_get_connections(net_conn_info_t* conns, int max_conns);
 void        socket64_close_all_for_pid(uint32_t pid);
 void        socket64_get_stats(socket_stats_t* stats);
 void        socket64_print_stats(void);

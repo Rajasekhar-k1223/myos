@@ -518,3 +518,201 @@ char *inet_ntoa(struct in_addr in) {
     return buf;
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+   Network Manager Syscalls & Configuration Helpers (Sprint 6 Phase 8)
+   ────────────────────────────────────────────────────────────────────────── */
+
+int sys_net_get_info(const char* ifname, net_info_t* info) {
+    return (int)syscall2(SYS_NET_INFO, (uint64_t)ifname, (uint64_t)info);
+}
+
+int sys_net_set_config(const net_config_t* config) {
+    return (int)syscall1(SYS_NET_CONFIG, (uint64_t)config);
+}
+
+int sys_net_ping(net_ping_req_t* req) {
+    return (int)syscall1(SYS_NET_PING, (uint64_t)req);
+}
+
+int sys_net_dns_lookup(net_dns_req_t* req) {
+    return (int)syscall1(SYS_NET_DNS_LOOKUP, (uint64_t)req);
+}
+
+int sys_net_get_conns(net_conn_info_t* conns, int max_conns) {
+    return (int)syscall2(SYS_NET_CONNS, (uint64_t)conns, (uint64_t)max_conns);
+}
+
+int sys_net_dhcp_renew(const char* ifname) {
+    return (int)syscall1(SYS_NET_DHCP_RENEW, (uint64_t)ifname);
+}
+
+int sys_setuid(uint32_t uid) {
+    return (int)syscall1(SYS_SETUID, (uint64_t)uid);
+}
+
+uint32_t sys_getuid(void) {
+    return (uint32_t)syscall0(SYS_GETUID);
+}
+
+static void parse_ip(const char* s, uint8_t out[4]) {
+    struct in_addr in;
+    if (inet_aton(s, &in)) {
+        uint8_t* p = (uint8_t*)&in.s_addr;
+        out[0] = p[0];
+        out[1] = p[1];
+        out[2] = p[2];
+        out[3] = p[3];
+    } else {
+        memset(out, 0, 4);
+    }
+}
+
+int net_config_load(const char* path, net_config_t* cfg) {
+    if (!path || !cfg) return -1;
+    memset(cfg, 0, sizeof(net_config_t));
+    strncpy(cfg->name, "eth0", sizeof(cfg->name) - 1);
+    cfg->use_dhcp = true; /* Default */
+
+    int fd = sys_open(path, 0);
+    if (fd < 0) return -1;
+
+    char buf[512];
+    int64_t n = sys_read(fd, buf, sizeof(buf) - 1);
+    sys_close(fd);
+    if (n <= 0) return -1;
+    buf[n] = '\0';
+
+    int version = 0;
+    char* line = buf;
+    while (*line) {
+        char* next = strchr(line, '\n');
+        if (next) *next = '\0';
+
+        /* Skip comments and empty lines */
+        while (*line == ' ' || *line == '\t') line++;
+        if (*line != '#' && *line != '\0') {
+            char* eq = strchr(line, '=');
+            if (eq) {
+                *eq = '\0';
+                char* key = line;
+                char* val = eq + 1;
+                while (*val == ' ' || *val == '\t') val++;
+                int vlen = (int)strlen(val);
+                while (vlen > 0 && (val[vlen-1] == '\r' || val[vlen-1] == ' ' || val[vlen-1] == '\t')) {
+                    val[--vlen] = '\0';
+                }
+
+                if (strcmp(key, "version") == 0) {
+                    version = (int)(val[0] - '0');
+                } else if (strcmp(key, "interface") == 0) {
+                    strncpy(cfg->name, val, sizeof(cfg->name) - 1);
+                } else if (strcmp(key, "bootproto") == 0) {
+                    if (strcmp(val, "static") == 0) {
+                        cfg->use_dhcp = false;
+                    } else {
+                        cfg->use_dhcp = true;
+                    }
+                } else if (strcmp(key, "ipaddr") == 0) {
+                    parse_ip(val, cfg->ip_addr);
+                } else if (strcmp(key, "netmask") == 0) {
+                    parse_ip(val, cfg->netmask);
+                } else if (strcmp(key, "gateway") == 0) {
+                    parse_ip(val, cfg->gateway);
+                } else if (strcmp(key, "dns1") == 0) {
+                    parse_ip(val, cfg->dns_primary);
+                } else if (strcmp(key, "dns2") == 0) {
+                    parse_ip(val, cfg->dns_secondary);
+                }
+            }
+        }
+
+        if (!next) break;
+        line = next + 1;
+    }
+
+    if (version < 1) return -2; /* Invalid version or corrupted */
+    return 0;
+}
+
+int net_config_save_atomic(const char* path, const net_config_t* cfg) {
+    if (!path || !cfg) return -1;
+
+    char tmp_path[128];
+    strncpy(tmp_path, path, sizeof(tmp_path) - 5);
+    strcat(tmp_path, ".tmp");
+
+    sys_mkdir("/etc");
+    sys_mkdir("/etc/elsea");
+
+    int fd = sys_create(tmp_path, 0644);
+    if (fd < 0) return -1;
+
+    char out[512];
+    char ip_str[20], mask_str[20], gw_str[20], d1_str[20], d2_str[20];
+    struct in_addr in;
+
+    memcpy(&in.s_addr, cfg->ip_addr, 4);
+    strncpy(ip_str, inet_ntoa(in), sizeof(ip_str) - 1);
+    memcpy(&in.s_addr, cfg->netmask, 4);
+    strncpy(mask_str, inet_ntoa(in), sizeof(mask_str) - 1);
+    memcpy(&in.s_addr, cfg->gateway, 4);
+    strncpy(gw_str, inet_ntoa(in), sizeof(gw_str) - 1);
+    memcpy(&in.s_addr, cfg->dns_primary, 4);
+    strncpy(d1_str, inet_ntoa(in), sizeof(d1_str) - 1);
+    memcpy(&in.s_addr, cfg->dns_secondary, 4);
+    strncpy(d2_str, inet_ntoa(in), sizeof(d2_str) - 1);
+
+    int pos = 0;
+    const char* header = "# ELSEA OS Network Configuration\nversion=1\n";
+    strcpy(out + pos, header);
+    pos += (int)strlen(header);
+
+    strcat(out + pos, "interface=");
+    strcat(out + pos, cfg->name[0] ? cfg->name : "eth0");
+    strcat(out + pos, "\n");
+    pos = (int)strlen(out);
+
+    if (cfg->use_dhcp) {
+        strcat(out + pos, "bootproto=dhcp\n");
+    } else {
+        strcat(out + pos, "bootproto=static\n");
+        pos = (int)strlen(out);
+        strcat(out + pos, "ipaddr="); strcat(out + pos, ip_str); strcat(out + pos, "\n");
+        pos = (int)strlen(out);
+        strcat(out + pos, "netmask="); strcat(out + pos, mask_str); strcat(out + pos, "\n");
+        pos = (int)strlen(out);
+        strcat(out + pos, "gateway="); strcat(out + pos, gw_str); strcat(out + pos, "\n");
+        pos = (int)strlen(out);
+        strcat(out + pos, "dns1="); strcat(out + pos, d1_str); strcat(out + pos, "\n");
+        pos = (int)strlen(out);
+        strcat(out + pos, "dns2="); strcat(out + pos, d2_str); strcat(out + pos, "\n");
+    }
+
+    sys_write(fd, out, strlen(out));
+    sys_close(fd);
+
+    /* Atomic overwrite of target path */
+    int tfd = sys_create(path, 0644);
+    if (tfd >= 0) {
+        sys_write(tfd, out, strlen(out));
+        sys_close(tfd);
+    }
+    sys_unlink(tmp_path);
+    return 0;
+}
+
+int net_config_restore_or_recover(const char* path, net_config_t* cfg) {
+    if (!path || !cfg) return -1;
+    int res = net_config_load(path, cfg);
+    if (res == 0) {
+        return 0;
+    }
+
+    /* Fallback to safe DHCP defaults */
+    memset(cfg, 0, sizeof(net_config_t));
+    strncpy(cfg->name, "eth0", sizeof(cfg->name) - 1);
+    cfg->use_dhcp = true;
+    net_config_save_atomic(path, cfg);
+    return 1;
+}
+

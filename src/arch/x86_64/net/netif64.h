@@ -54,7 +54,13 @@ int      netif_set_up(netif_t* nif, bool up);
 int      netif_apply_dhcp(netif_t* nif, const uint8_t ip[4], const uint8_t mask[4],
                           const uint8_t gw[4], const uint8_t dns[4], const uint8_t server_ip[4],
                           uint32_t lease_sec);
+int      netif_apply_static(netif_t* nif, const uint8_t ip[4], const uint8_t mask[4],
+                            const uint8_t gw[4], const uint8_t dns1[4], const uint8_t dns2[4]);
 int      netif_apply_static_fallback(netif_t* nif);
+int      netif_validate_ipv4(const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4], const uint8_t dns1[4]);
+int      netif_set_dns(netif_t* nif, const uint8_t dns1[4], const uint8_t dns2[4]);
+int      netif_set_link(netif_t* nif, bool link_up);
+int      netif_renew_dhcp(netif_t* nif);
 bool     netif_is_local_ip(const uint8_t ip[4]);
 bool     netif_is_same_subnet(const netif_t* nif, const uint8_t ip[4]);
 void     netif_print_all(void);

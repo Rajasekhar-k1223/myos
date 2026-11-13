@@ -168,6 +168,8 @@ process64_t* process64_create_user_from_mem(const char* name, const void* elf_da
     proc->kernel_stack_top = (uint64_t)kstack + PROCESS_STACK_SIZE;
     proc->user_stack_top = stack_top;
     proc->entry_point = entry_point;
+    proc->uid = 0;
+    proc->gid = 0;
     strcpy(proc->cwd, "/");
 
     /* Default standard descriptors (0=stdin, 1=stdout, 2=stderr) */
@@ -239,6 +241,8 @@ process64_t* process64_create_user(const char* name, const char* vfs_path, uint3
     proc->kernel_stack_top = (uint64_t)kstack + PROCESS_STACK_SIZE;
     proc->user_stack_top = stack_top;
     proc->entry_point = entry_point;
+    proc->uid = 0;
+    proc->gid = 0;
     strcpy(proc->cwd, "/");
 
     proc->fds[0].used = true;
@@ -333,4 +337,17 @@ void process64_destroy(process64_t* proc) {
 
     proc->state = PROCESS_STATE_UNUSED;
     memset(proc, 0, sizeof(process64_t));
+}
+
+int process64_setuid(uint32_t uid) {
+    process64_t* cur = process64_get_current();
+    if (!cur) return -1;
+    if (cur->uid != 0 && uid != cur->uid) return -1;
+    cur->uid = uid;
+    return 0;
+}
+
+uint32_t process64_getuid(void) {
+    process64_t* cur = process64_get_current();
+    return cur ? cur->uid : 0;
 }

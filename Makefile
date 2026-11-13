@@ -337,15 +337,22 @@ udpserver.elf: src/user64/crt0_64.o src/user64/udpserver.o src/user64/libelsea64
 test_socket64.elf: src/user64/crt0_64.o src/user64/test_socket64.o src/user64/libelsea64.o src/user64/user64.ld
 	ld -m elf_x86_64 -T src/user64/user64.ld -static src/user64/crt0_64.o src/user64/test_socket64.o src/user64/libelsea64.o -o $@
 
+test_netmgr64.elf: src/user64/crt0_64.o src/user64/test_netmgr64.o src/user64/libelsea64.o src/user64/user64.ld
+	ld -m elf_x86_64 -T src/user64/user64.ld -static src/user64/crt0_64.o src/user64/test_netmgr64.o src/user64/libelsea64.o -o $@
+
+netmgr.elf: src/user64/crt0_64.o src/user64/netmgr.o src/user64/libelsea64.o src/user64/user64.ld
+	ld -m elf_x86_64 -T src/user64/user64.ld -static src/user64/crt0_64.o src/user64/netmgr.o src/user64/libelsea64.o -o $@
+
 # ─── UEFI Bootloader Targets ───────────────────────────────────────────────
-initrd64.tar: init64.elf sh64.elf desktop64.elf test_gfx_sec64.elf tcpclient.elf tcpserver.elf udpclient.elf udpserver.elf test_socket64.elf
+initrd64.tar: init64.elf sh64.elf desktop64.elf test_gfx_sec64.elf tcpclient.elf tcpserver.elf udpclient.elf udpserver.elf test_socket64.elf test_netmgr64.elf netmgr.elf
 	rm -rf build_initrd64
-	mkdir -p build_initrd64/bin build_initrd64/sbin build_initrd64/etc build_initrd64/dev build_initrd64/recovery build_initrd64/mnt
+	mkdir -p build_initrd64/bin build_initrd64/sbin build_initrd64/etc build_initrd64/etc/elsea build_initrd64/dev build_initrd64/recovery build_initrd64/mnt
 	echo "ELSEA OS 64-Bit Recovery Environment" > build_initrd64/about.txt
 	echo "Commands: help, ls, cat, sync, reboot" > build_initrd64/commands.txt
 	echo "elseaos" > build_initrd64/etc/hostname
 	printf "/dev/sda1 / ext2 rw,relatime 0 1\n" > build_initrd64/etc/fstab
 	printf "persist_mode=verified_active\narch=x86_64\nboot_version=3.0\n" > build_initrd64/etc/elsea.conf
+	printf "version=1\ninterface=eth0\nbootproto=dhcp\n" > build_initrd64/etc/elsea/network.conf
 	echo "ELSEA OS 1.1.0 (x86_64)" > build_initrd64/etc/issue
 	echo "ELSEA OS Initrd Emergency Recovery System" > build_initrd64/recovery/recovery.txt
 	echo "#!/bin/sh" > build_initrd64/recovery/rescue.sh
@@ -361,6 +368,8 @@ initrd64.tar: init64.elf sh64.elf desktop64.elf test_gfx_sec64.elf tcpclient.elf
 	cp udpclient.elf build_initrd64/bin/udpclient.elf
 	cp udpserver.elf build_initrd64/bin/udpserver.elf
 	cp test_socket64.elf build_initrd64/bin/test_socket64.elf
+	cp test_netmgr64.elf build_initrd64/bin/test_netmgr64.elf
+	cp netmgr.elf build_initrd64/bin/netmgr.elf
 	@if [ -f initrd/bin/init.elf ]; then cp initrd/bin/init.elf build_initrd64/bin/; fi
 	@if [ -f initrd/bin/ls.elf ]; then cp initrd/bin/ls.elf build_initrd64/bin/ 2>/dev/null || true; fi
 	@if [ -f initrd/bin/cat.elf ]; then cp initrd/bin/cat.elf build_initrd64/bin/ 2>/dev/null || true; fi
@@ -380,7 +389,7 @@ src/uefi/BOOTX64.EFI: src/uefi/main.o src/uefi/kernel_payload.o src/uefi/initrd_
 	ld -shared -Bsymbolic -nostdlib -T src/uefi/uefi.ld src/uefi/main.o src/uefi/kernel_payload.o src/uefi/initrd_payload.o -o src/uefi/bootx64.so
 	objcopy -j .text -j .sdata -j .data -j .rodata -j .dynamic -j .dynsym -j .rel -j .rela -j .reloc --target efi-app-x86_64 src/uefi/bootx64.so $@
 
-uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin initrd64.tar init64.elf sh64.elf desktop64.elf test_gfx_sec64.elf tcpclient.elf tcpserver.elf udpclient.elf udpserver.elf test_socket64.elf
+uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin initrd64.tar init64.elf sh64.elf desktop64.elf test_gfx_sec64.elf tcpclient.elf tcpserver.elf udpclient.elf udpserver.elf test_socket64.elf test_netmgr64.elf netmgr.elf
 	dd if=/dev/zero of=uefi_disk.img bs=1M count=256 2>/dev/null
 	printf "label: gpt\nstart=2048, size=131072, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\nstart=133120, size=380000, type=0FC63102-686E-4444-A442-A40EABF692E6\n" | sfdisk uefi_disk.img > /dev/null 2>&1
 	dd if=/dev/zero of=esp_part.img bs=512 count=131072 2>/dev/null
@@ -399,12 +408,13 @@ uefi_disk.img: src/uefi/BOOTX64.EFI kernel64.bin initrd64.tar init64.elf sh64.el
 	rm -f esp_part.img startup.nsh
 	dd if=/dev/zero of=root_part.img bs=512 count=380000 2>/dev/null
 	mke2fs -F -t ext2 -b 1024 -I 128 -O none,filetype,sparse_super -L "elseaos" root_part.img > /dev/null 2>&1
-	printf "mkdir bin\nmkdir sbin\nmkdir etc\nmkdir etc/elsea\nmkdir boot\nmkdir var\nmkdir home\nmkdir tmp\nmkdir dev\nmkdir proc\nmkdir sys\nmkdir usr\nmkdir root\nwrite initrd64.tar /boot/initrd.tar\nwrite init64.elf /sbin/init.elf\nwrite init64.elf /bin/init64.elf\nwrite sh64.elf /bin/sh64.elf\nwrite desktop64.elf /bin/desktop64.elf\nwrite test_gfx_sec64.elf /bin/test_gfx_sec64.elf\nwrite tcpclient.elf /bin/tcpclient.elf\nwrite tcpserver.elf /bin/tcpserver.elf\nwrite udpclient.elf /bin/udpclient.elf\nwrite udpserver.elf /bin/udpserver.elf\nwrite test_socket64.elf /bin/test_socket64.elf\nwrite initrd/bin/init.elf /bin/init.elf\n" | debugfs -w root_part.img > /dev/null 2>&1
+	printf "mkdir bin\nmkdir sbin\nmkdir etc\nmkdir etc/elsea\nmkdir boot\nmkdir var\nmkdir home\nmkdir tmp\nmkdir dev\nmkdir proc\nmkdir sys\nmkdir usr\nmkdir root\nwrite initrd64.tar /boot/initrd.tar\nwrite init64.elf /sbin/init.elf\nwrite init64.elf /bin/init64.elf\nwrite sh64.elf /bin/sh64.elf\nwrite desktop64.elf /bin/desktop64.elf\nwrite test_gfx_sec64.elf /bin/test_gfx_sec64.elf\nwrite tcpclient.elf /bin/tcpclient.elf\nwrite tcpserver.elf /bin/tcpserver.elf\nwrite udpclient.elf /bin/udpclient.elf\nwrite udpserver.elf /bin/udpserver.elf\nwrite test_socket64.elf /bin/test_socket64.elf\nwrite test_netmgr64.elf /bin/test_netmgr64.elf\nwrite netmgr.elf /bin/netmgr.elf\nwrite initrd/bin/init.elf /bin/init.elf\n" | debugfs -w root_part.img > /dev/null 2>&1
 	echo "elseaos" > hostname_tmp.txt && printf "write hostname_tmp.txt /etc/hostname\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f hostname_tmp.txt
 	echo "/dev/sda1 / ext2 rw,relatime 0 1" > fstab_tmp.txt && printf "write fstab_tmp.txt /etc/fstab\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f fstab_tmp.txt
 	echo "persist_mode=verified_active" > elsea_conf_tmp.txt && printf "write elsea_conf_tmp.txt /etc/elsea.conf\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f elsea_conf_tmp.txt
 	echo "theme=dark\nresolution=1280x800\nscale=100\n" > desktop_conf_tmp.txt && printf "write desktop_conf_tmp.txt /etc/elsea/desktop.conf\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f desktop_conf_tmp.txt
-	echo "ELSEA_OS_DESKTOP_ACTIVE=TRUE\nLVGL_V8_INTEGRATED=TRUE\nWINDOWS_ACTIVE=5\n" > desktop_active_tmp.txt && printf "write desktop_active_tmp.txt /var/desktop_active.txt\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f desktop_active_tmp.txt
+	printf "version=1\ninterface=eth0\nbootproto=dhcp\n" > network_conf_tmp.txt && printf "write network_conf_tmp.txt /etc/elsea/network.conf\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f network_conf_tmp.txt
+	echo "ELSEA_OS_DESKTOP_ACTIVE=TRUE\nLVGL_V8_INTEGRATED=TRUE\nWINDOWS_ACTIVE=6\nNETWORK_MANAGER_ACTIVE=TRUE\n" > desktop_active_tmp.txt && printf "write desktop_active_tmp.txt /var/desktop_active.txt\n" | debugfs -w root_part.img > /dev/null 2>&1 && rm -f desktop_active_tmp.txt
 	dd if=root_part.img of=uefi_disk.img bs=512 seek=133120 conv=notrunc 2>/dev/null
 	rm -f root_part.img
 

@@ -48,6 +48,16 @@
 #define SYS_SETSOCKOPT    37
 #define SYS_POLL          38
 
+/* Network Manager Syscalls (Sprint 6 Phase 8) */
+#define SYS_NET_INFO      39
+#define SYS_NET_CONFIG    40
+#define SYS_NET_PING      41
+#define SYS_NET_DNS_LOOKUP 42
+#define SYS_NET_CONNS     43
+#define SYS_NET_DHCP_RENEW 44
+#define SYS_SETUID        45
+#define SYS_GETUID        46
+
 #include "../drivers/gfx64.h"
 #include "../drivers/ps2_64.h"
 #include "../input/input64.h"
@@ -74,6 +84,64 @@ typedef struct {
     uint32_t cpu_ticks;
     char name[32];
 } elsea_proc_info_t;
+
+/* Network Manager Structures (Sprint 6 Phase 8) */
+typedef struct {
+    char     name[16];
+    char     driver[32];
+    uint8_t  mac[6];
+    bool     link_up;
+    uint32_t speed_mbps;
+    bool     full_duplex;
+    bool     dhcp_enabled;
+    uint32_t dhcp_state;
+    uint8_t  ip_addr[4];
+    uint8_t  netmask[4];
+    uint8_t  gateway[4];
+    uint8_t  dns_primary[4];
+    uint8_t  dns_secondary[4];
+    uint8_t  dhcp_server[4];
+    uint32_t lease_sec;
+    uint64_t tx_packets;
+    uint64_t tx_bytes;
+    uint64_t tx_errors;
+    uint64_t tx_dropped;
+    uint64_t rx_packets;
+    uint64_t rx_bytes;
+    uint64_t rx_errors;
+    uint64_t rx_dropped;
+} net_info_t;
+
+typedef struct {
+    char     name[16];
+    bool     use_dhcp;
+    uint8_t  ip_addr[4];
+    uint8_t  netmask[4];
+    uint8_t  gateway[4];
+    uint8_t  dns_primary[4];
+    uint8_t  dns_secondary[4];
+} net_config_t;
+
+typedef struct {
+    uint8_t  target_ip[4];
+    uint32_t count;
+    uint32_t timeout_ms;
+    uint32_t transmitted;
+    uint32_t received;
+    uint32_t loss_pct;
+    uint32_t min_rtt_ms;
+    uint32_t max_rtt_ms;
+    uint32_t avg_rtt_ms;
+} net_ping_req_t;
+
+typedef struct {
+    char     domain[128];
+    uint8_t  dns_server[4];
+    uint32_t timeout_ms;
+    uint8_t  ip_out[4];
+    int      rcode;
+    uint32_t rtt_ms;
+} net_dns_req_t;
 
 void syscall64_init(void);
 bool syscall64_validate_user_ptr(const void* ptr, size_t len);
