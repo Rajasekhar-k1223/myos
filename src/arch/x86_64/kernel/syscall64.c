@@ -1848,6 +1848,63 @@ void syscall64_handler(registers64_t* regs) {
             break;
         }
 
+        /* Power Management Syscalls (Sprint 7 Phase 2) */
+        case SYS_POWER_SHUTDOWN: {
+            /* Privilege check: root only (UID 0) */
+            if (cur && cur->uid != 0) {
+                regs->rax = (uint64_t)-1; /* -EPERM */
+                break;
+            }
+            int res = power64_shutdown();
+            regs->rax = (uint64_t)res;
+            break;
+        }
+
+        case SYS_POWER_REBOOT: {
+            /* Privilege check: root only (UID 0) */
+            if (cur && cur->uid != 0) {
+                regs->rax = (uint64_t)-1; /* -EPERM */
+                break;
+            }
+            int res = power64_reboot();
+            regs->rax = (uint64_t)res;
+            break;
+        }
+
+        case SYS_POWER_GET_CAPS: {
+            void* u_caps = (void*)regs->rdi;
+            if (is_user_call && !syscall64_validate_user_ptr(u_caps, sizeof(power_caps_t))) {
+                regs->rax = (uint64_t)-14; /* -EFAULT */
+                break;
+            }
+            power_caps_t caps;
+            int res = power64_get_capabilities(&caps);
+            if (res == 0) {
+                memcpy(u_caps, &caps, sizeof(power_caps_t));
+                regs->rax = 0;
+            } else {
+                regs->rax = (uint64_t)res;
+            }
+            break;
+        }
+
+        case SYS_POWER_STATUS: {
+            void* u_stat = (void*)regs->rdi;
+            if (is_user_call && !syscall64_validate_user_ptr(u_stat, sizeof(power_status_t))) {
+                regs->rax = (uint64_t)-14; /* -EFAULT */
+                break;
+            }
+            power_status_t status;
+            int res = power64_get_status(&status);
+            if (res == 0) {
+                memcpy(u_stat, &status, sizeof(power_status_t));
+                regs->rax = 0;
+            } else {
+                regs->rax = (uint64_t)res;
+            }
+            break;
+        }
+
         default:
             serial64_printf("[SYSCALL64] Unknown Syscall %d from PID %d!\n", sys_num, cur ? cur->pid : 0);
             regs->rax = (uint64_t)-38; /* -ENOSYS */

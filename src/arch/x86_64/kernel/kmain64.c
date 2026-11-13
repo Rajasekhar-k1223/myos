@@ -53,6 +53,7 @@
 #include "../net/tcp64.h"
 #include "../net/socket64.h"
 #include "../drivers/net/e1000_64.h"
+#include "../power/power64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
     /* 1. Low-level Serial Initialization */
@@ -623,6 +624,24 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
 
     fbconsole64_printf("Device Manager: PASS (%d Devices, %d Resources)\n",
                        devmgr64_get_device_count(), 0);
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 7 PHASE 2: Native ACPI Power Management Subsystem
+       ─────────────────────────────────────────────────────────────────────── */
+    serial64_print("\n=======================================================\n");
+    serial64_print("  ELSEA OS – Sprint 7 Phase 2: Native ACPI Power Mgmt  \n");
+    serial64_print("=======================================================\n");
+    fbconsole64_printf("\n--- Sprint 7 Phase 2: Native ACPI Power Mgmt ---\n");
+
+    power64_init();
+    power64_test();
+
+    power_caps_t pcaps;
+    power64_get_capabilities(&pcaps);
+    fbconsole64_printf("ACPI Power: S5=%s Reset=%s (Method %d)\n",
+                       pcaps.s5_supported ? "READY" : "NO",
+                       pcaps.reset_supported ? "READY" : "NO",
+                       pcaps.reset_method);
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 4 PHASE 4: Native ELF64 Userspace, Syscalls & PID 1

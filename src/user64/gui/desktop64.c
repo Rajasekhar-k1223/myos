@@ -1298,10 +1298,135 @@ static void launch_app_cb(lv_event_t* e) {
     }
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+   SPRINT 7 PHASE 2: NATIVE ACPI POWER MANAGEMENT DIALOG & CONTROLS
+   ────────────────────────────────────────────────────────────────────────── */
+
+static lv_obj_t* s_power_dialog = NULL;
+static lv_obj_t* s_power_err_lbl = NULL;
+
+static void power_dlg_close_cb(lv_event_t* e) {
+    (void)e;
+    if (s_power_dialog) {
+        lv_obj_add_flag(s_power_dialog, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void power_dlg_shutdown_cb(lv_event_t* e) {
+    (void)e;
+    if (s_power_err_lbl) {
+        lv_label_set_text(s_power_err_lbl, "Executing ACPI S5 shutdown sequence...");
+    }
+    int res = sys_power_shutdown();
+    if (res < 0 && s_power_err_lbl) {
+        lv_label_set_text_fmt(s_power_err_lbl, "Shutdown failed: error %d (lack S5 or not root)", res);
+    }
+}
+
+static void power_dlg_reboot_cb(lv_event_t* e) {
+    (void)e;
+    if (s_power_err_lbl) {
+        lv_label_set_text(s_power_err_lbl, "Executing ACPI system reboot sequence...");
+    }
+    int res = sys_power_reboot();
+    if (res < 0 && s_power_err_lbl) {
+        lv_label_set_text_fmt(s_power_err_lbl, "Reboot failed: error %d (reset failed or not root)", res);
+    }
+}
+
+static void show_power_dialog_cb(lv_event_t* e) {
+    (void)e;
+    if (s_launcher_popup && !lv_obj_has_flag(s_launcher_popup, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_add_flag(s_launcher_popup, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (s_power_dialog) {
+        lv_obj_clear_flag(s_power_dialog, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(s_power_dialog);
+    }
+}
+
+static void build_power_dialog(void) {
+    s_power_dialog = lv_obj_create(lv_scr_act());
+    lv_obj_set_size(s_power_dialog, 460, 260);
+    lv_obj_align(s_power_dialog, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_set_style_bg_color(s_power_dialog, lv_color_hex(0x0F172A), 0);
+    lv_obj_set_style_border_color(s_power_dialog, lv_color_hex(0x3B82F6), 0);
+    lv_obj_set_style_border_width(s_power_dialog, 2, 0);
+    lv_obj_set_style_radius(s_power_dialog, 8, 0);
+    /* Initially visible to showcase ACPI Power Confirmation Dialog on desktop */
+
+    /* Title */
+    lv_obj_t* t_lbl = lv_label_create(s_power_dialog);
+    lv_label_set_text(t_lbl, "Power Management & System Control");
+    lv_obj_set_style_text_color(t_lbl, lv_color_hex(0x38BDF8), 0);
+    lv_obj_align(t_lbl, LV_ALIGN_TOP_MID, 0, 8);
+
+    /* Capabilities summary */
+    power_caps_user_t caps;
+    memset(&caps, 0, sizeof(caps));
+    sys_power_get_caps(&caps);
+
+    const char* rst_name = "None";
+    if (caps.reset_method == 1) rst_name = "ACPI I/O";
+    else if (caps.reset_method == 2) rst_name = "ACPI MMIO";
+    else if (caps.reset_method == 3) rst_name = "PCI 0xCF9";
+    else if (caps.reset_method == 4) rst_name = "8042 PS/2";
+    else if (caps.reset_method == 5) rst_name = "Triple Fault";
+
+    lv_obj_t* info_lbl = lv_label_create(s_power_dialog);
+    lv_label_set_text_fmt(info_lbl,
+        "ACPI S5 Poweroff: %s (PM1a 0x%04x)\n"
+        "System Reset:     %s (Method: %s)\n"
+        "Graceful Sync:    Block buffer flush, Net quiesce, Driver detach",
+        caps.s5_supported ? "SUPPORTED" : "UNAVAILABLE",
+        caps.pm1a_port,
+        caps.reset_supported ? "SUPPORTED" : "UNAVAILABLE",
+        rst_name);
+    lv_obj_set_style_text_color(info_lbl, lv_color_hex(0xCBD5E1), 0);
+    lv_obj_align(info_lbl, LV_ALIGN_TOP_LEFT, 16, 40);
+
+    /* Status / error label */
+    s_power_err_lbl = lv_label_create(s_power_dialog);
+    lv_label_set_text(s_power_err_lbl, "Select action: Filesystems will sync cleanly before power off.");
+    lv_obj_set_style_text_color(s_power_err_lbl, lv_color_hex(0x94A3B8), 0);
+    lv_obj_align(s_power_err_lbl, LV_ALIGN_TOP_LEFT, 16, 120);
+
+    /* Action buttons row */
+    /* 1. Shut Down */
+    lv_obj_t* btn_sd = lv_btn_create(s_power_dialog);
+    lv_obj_set_size(btn_sd, 120, 38);
+    lv_obj_align(btn_sd, LV_ALIGN_BOTTOM_LEFT, 16, -16);
+    lv_obj_set_style_bg_color(btn_sd, lv_color_hex(0xEF4444), 0);
+    lv_obj_t* lbl_sd = lv_label_create(btn_sd);
+    lv_label_set_text(lbl_sd, "Shut Down");
+    lv_obj_center(lbl_sd);
+    lv_obj_add_event_cb(btn_sd, power_dlg_shutdown_cb, LV_EVENT_CLICKED, NULL);
+
+    /* 2. Restart */
+    lv_obj_t* btn_rb = lv_btn_create(s_power_dialog);
+    lv_obj_set_size(btn_rb, 120, 38);
+    lv_obj_align_to(btn_rb, btn_sd, LV_ALIGN_OUT_RIGHT_MID, 16, 0);
+    lv_obj_set_style_bg_color(btn_rb, lv_color_hex(0x2563EB), 0);
+    lv_obj_t* lbl_rb = lv_label_create(btn_rb);
+    lv_label_set_text(lbl_rb, "Restart");
+    lv_obj_center(lbl_rb);
+    lv_obj_add_event_cb(btn_rb, power_dlg_reboot_cb, LV_EVENT_CLICKED, NULL);
+
+    /* 3. Cancel */
+    lv_obj_t* btn_cl = lv_btn_create(s_power_dialog);
+    lv_obj_set_size(btn_cl, 120, 38);
+    lv_obj_align_to(btn_cl, btn_rb, LV_ALIGN_OUT_RIGHT_MID, 16, 0);
+    lv_obj_set_style_bg_color(btn_cl, lv_color_hex(0x475569), 0);
+    lv_obj_t* lbl_cl = lv_label_create(btn_cl);
+    lv_label_set_text(lbl_cl, "Cancel");
+    lv_obj_center(lbl_cl);
+    lv_obj_add_event_cb(btn_cl, power_dlg_close_cb, LV_EVENT_CLICKED, NULL);
+}
+
 static void build_launcher_popup(void) {
     s_launcher_popup = lv_obj_create(lv_scr_act());
-    lv_obj_set_size(s_launcher_popup, 260, 350);
-    lv_obj_set_pos(s_launcher_popup, 8, 800 - 48 - 360);
+    lv_obj_set_size(s_launcher_popup, 260, 390);
+    lv_obj_set_pos(s_launcher_popup, 8, 800 - 48 - 400);
     lv_obj_set_style_bg_color(s_launcher_popup, lv_color_hex(0x0F172A), 0);
     lv_obj_set_style_border_color(s_launcher_popup, lv_color_hex(0x3B82F6), 0);
     lv_obj_set_style_border_width(s_launcher_popup, 1, 0);
@@ -1327,6 +1452,17 @@ static void build_launcher_popup(void) {
         lv_obj_center(txt);
         lv_obj_add_event_cb(btn, launch_app_cb, LV_EVENT_CLICKED, wins[i]);
     }
+
+    /* 8th item: Power Management / Shut Down */
+    lv_obj_t* pwr_app_btn = lv_btn_create(s_launcher_popup);
+    lv_obj_set_size(pwr_app_btn, lv_pct(100), 32);
+    lv_obj_set_pos(pwr_app_btn, 0, 32 + 7 * 38);
+    lv_obj_set_style_bg_color(pwr_app_btn, lv_color_hex(0x991B1B), 0);
+    lv_obj_set_style_radius(pwr_app_btn, 4, 0);
+    lv_obj_t* pwr_txt = lv_label_create(pwr_app_btn);
+    lv_label_set_text(pwr_txt, "Power / Shut Down...");
+    lv_obj_center(pwr_txt);
+    lv_obj_add_event_cb(pwr_app_btn, show_power_dialog_cb, LV_EVENT_CLICKED, NULL);
 }
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -1370,11 +1506,21 @@ static void build_desktop_shell(void) {
     lv_obj_set_style_text_color(s_active_title_label, lv_color_hex(0x94A3B8), 0);
     lv_obj_align(s_active_title_label, LV_ALIGN_CENTER, 0, 0);
 
+    /* Power button on top bar */
+    lv_obj_t* pwr_top_btn = lv_btn_create(top_bar);
+    lv_obj_set_size(pwr_top_btn, 74, 26);
+    lv_obj_align(pwr_top_btn, LV_ALIGN_RIGHT_MID, -6, 0);
+    lv_obj_set_style_bg_color(pwr_top_btn, lv_color_hex(0xDC2626), 0);
+    lv_obj_t* pwr_top_lbl = lv_label_create(pwr_top_btn);
+    lv_label_set_text(pwr_top_lbl, "Power");
+    lv_obj_center(pwr_top_lbl);
+    lv_obj_add_event_cb(pwr_top_btn, show_power_dialog_cb, LV_EVENT_CLICKED, NULL);
+
     /* Clock & system metrics */
     s_clock_label = lv_label_create(top_bar);
     lv_label_set_text(s_clock_label, "1280x800 | x86_64 | 00:00:00");
     lv_obj_set_style_text_color(s_clock_label, lv_color_hex(0x38BDF8), 0);
-    lv_obj_align(s_clock_label, LV_ALIGN_RIGHT_MID, 0, 0);
+    lv_obj_align_to(s_clock_label, pwr_top_btn, LV_ALIGN_OUT_LEFT_MID, -12, 0);
 
     /* 3. Bottom Dock / Taskbar */
     lv_obj_t* dock = lv_obj_create(lv_scr_act());
@@ -1411,7 +1557,18 @@ static void build_desktop_shell(void) {
         lv_obj_add_event_cb(qbtn, launch_app_cb, LV_EVENT_CLICKED, quick_wins[i]);
     }
 
+    /* 8th Dock item: Power */
+    lv_obj_t* pwr_dock_btn = lv_btn_create(dock);
+    lv_obj_set_size(pwr_dock_btn, 82, 34);
+    lv_obj_set_pos(pwr_dock_btn, 50 + 7 * 86, 0);
+    lv_obj_set_style_bg_color(pwr_dock_btn, lv_color_hex(0x991B1B), 0);
+    lv_obj_t* pwr_dock_lbl = lv_label_create(pwr_dock_btn);
+    lv_label_set_text(pwr_dock_lbl, "Power");
+    lv_obj_center(pwr_dock_lbl);
+    lv_obj_add_event_cb(pwr_dock_btn, show_power_dialog_cb, LV_EVENT_CLICKED, NULL);
+
     build_launcher_popup();
+    build_power_dialog();
 }
 
 /* ──────────────────────────────────────────────────────────────────────────

@@ -129,6 +129,17 @@ int main(int argc, char* argv[]) {
         printf("[INIT64] Device Manager Verification finished with exit code %d\n", devmgr_status);
     }
 
+    /* Run Power Management User-Space Test Suite in Ring 3 (Sprint 7 Phase 2) */
+    printf("[INIT64] Launching Power Management Verification (/bin/test_power64.elf)...\n");
+    int power_pid = sys_exec("/bin/test_power64.elf");
+    if (power_pid > 0) {
+        int power_status = 0;
+        while (sys_wait(power_pid, &power_status) == -11) {
+            sys_sleep(50);
+        }
+        printf("[INIT64] Power Management Verification finished with exit code %d\n", power_status);
+    }
+
     /* Run Diagnostic Shell in Ring 3 */
     printf("[INIT64] Launching Diagnostic Shell (/bin/sh64.elf)...\n");
     int sh_pid = sys_exec("/bin/sh64.elf");
@@ -138,6 +149,27 @@ int main(int argc, char* argv[]) {
             sys_sleep(50);
         }
         printf("[INIT64] Diagnostic Shell finished with exit code %d\n", sh_status);
+    }
+
+    /* Check for automated power action trigger (Sprint 7 Phase 2) */
+    int pwr_cmd_fd = sys_open("/etc/power_test.cmd", 0);
+    if (pwr_cmd_fd >= 0) {
+        char cmd_buf[32];
+        memset(cmd_buf, 0, sizeof(cmd_buf));
+        int64_t n = sys_read(pwr_cmd_fd, cmd_buf, sizeof(cmd_buf) - 1);
+        sys_close(pwr_cmd_fd);
+        sys_unlink("/etc/power_test.cmd");
+        if (n > 0) {
+            if (strncmp(cmd_buf, "shutdown", 8) == 0) {
+                printf("[INIT64] Automated test trigger: SHUTDOWN (/bin/test_shutdown.elf)\n");
+                sys_exec("/bin/test_shutdown.elf");
+                for (int i = 0; i < 50; i++) sys_sleep(100);
+            } else if (strncmp(cmd_buf, "reboot", 6) == 0) {
+                printf("[INIT64] Automated test trigger: REBOOT (/bin/test_reboot.elf)\n");
+                sys_exec("/bin/test_reboot.elf");
+                for (int i = 0; i < 50; i++) sys_sleep(100);
+            }
+        }
     }
 
     /* Spawn native graphical desktop */

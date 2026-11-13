@@ -359,6 +359,58 @@ int sys_dev_get_info(uint32_t dev_id, dev_info_user_t* out_info);
 int sys_dev_get_resrc(uint32_t dev_id, uint32_t res_index, dev_res_user_t* out_res);
 int sys_dev_control(uint32_t dev_id, uint32_t cmd);
 
+/* Power Management Syscalls (Sprint 7 Phase 2) */
+#define SYS_POWER_SHUTDOWN  51
+#define SYS_POWER_REBOOT    52
+#define SYS_POWER_GET_CAPS  53
+#define SYS_POWER_STATUS    54
+
+/* Power Management Reset Methods */
+#define POWER_RESET_METHOD_NONE         0
+#define POWER_RESET_METHOD_ACPI_IO      1
+#define POWER_RESET_METHOD_ACPI_MMIO    2
+#define POWER_RESET_METHOD_PCI_CF9      3
+#define POWER_RESET_METHOD_PS2_KBD      4
+#define POWER_RESET_METHOD_TRIPLE_FAULT 5
+
+/* Power Management States */
+#define POWER_STATE_IDLE                0
+#define POWER_STATE_SHUTTING_DOWN       1
+#define POWER_STATE_REBOOTING           2
+#define POWER_STATE_FAILED              3
+
+/* Power Management Actions */
+#define POWER_ACTION_NONE               0
+#define POWER_ACTION_SHUTDOWN           1
+#define POWER_ACTION_REBOOT             2
+
+/* Power Capabilities Structure (ABI) */
+typedef struct {
+    uint32_t s5_supported;
+    uint32_t reset_supported;
+    uint32_t reset_method;
+    uint16_t pm1a_port;
+    uint16_t pm1b_port;
+    uint8_t  slp_typ_a;
+    uint8_t  slp_typ_b;
+    uint32_t aml_s5_verified;
+    uint32_t fadt_valid;
+    uint32_t dsdt_valid;
+} power_caps_user_t;
+
+/* Power Status Structure (ABI) */
+typedef struct {
+    uint32_t current_state;
+    uint32_t last_action;
+    int32_t  last_error;
+    uint64_t uptime_seconds;
+} power_status_user_t;
+
+int sys_power_shutdown(void);
+int sys_power_reboot(void);
+int sys_power_get_caps(power_caps_user_t* caps);
+int sys_power_status(power_status_user_t* status);
+
 const char* dev_bus_name(uint32_t bus_type);
 const char* dev_class_name(uint32_t dev_class);
 const char* dev_state_name(uint32_t state);

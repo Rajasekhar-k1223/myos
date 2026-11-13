@@ -1,0 +1,1428 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1,0x1)/Ata(Primary,Master,0x0)
+
+
+=======================================================
+  ELSEA OS – UEFI Bootloader (BOOTX64.EFI)             
+  Sprint 4 Phase 3: Filesystem & Initrd Loader         
+=======================================================
+
+=======================================================
+  ELSEA OS – Native x86-64 Kernel Loader (BOOTX64.EFI) 
+=======================================================
+[UEFI-LOADER] ImageHandle: 0x000000007E0D0F98
+[UEFI-LOADER] SystemTable: 0x000000007F5EC018
+[UEFI-LOADER] Firmware Revision: 0x0000000000010000
+[UEFI] Firmware: Ubuntu distribution of EDK II
+[UEFI-LOADER] Watchdog timer successfully cancelled (Status: EFI_SUCCESS)
+[UEFI] Watchdog timer cancelled
+[UEFI-LOADER] ACPI RSDP discovered at physical address: 0x000000007F77E014 (ACPI 2.0+ XSDT Validated)
+[UEFI] ACPI RSDP located and validated
+[UEFI-LOADER] GOP Mode: 0/30, Resolution: 1280x800, Pitch: 5120 bytes
+[UEFI] GOP active: 1280x800x32 linear framebuffer
+[UEFI-LOADER] Loading 64-bit kernel image (kernel64.bin)...
+[UEFI] Deploying native 64-bit kernel payload...
+[UEFI-LOADER] AllocatePages at 0x01000000 status: 0x0x800000000000000E
+[UEFI-LOADER] Deployed embedded kernel64.bin (299980 bytes) to physical address 0x01000000
+[UEFI-LOADER] Updated kernel from ESP: 299980 bytes
+[UEFI-LOADER] Deploying initial RAM disk (initrd.tar)...
+[UEFI] Deploying initial RAM disk (initrd.tar)...
+[UEFI-LOADER] Deployed embedded initrd64.tar (1454080 bytes) to physical address 0x0x0000000004000000
+[UEFI-LOADER] Updated initrd from ESP: 1454080 bytes
+[UEFI-LOADER] Initrd registered in boot_info (Checksum: 0x0x00000000A06D8FC7)
+[UEFI-LOADER] Querying memory map...
+[UEFI-LOADER] Enumerated 132 descriptors. Usable RAM: 1995 MiB / Total: 14335 MiB
+[UEFI-LOADER] Calling ExitBootServices...
+[UEFI] Exiting UEFI Boot Services & Jumping to Kernel...
+[UEFI-LOADER] ExitBootServices SUCCESS. Transferring control to 64-bit kernel at 0x01000000...
+
+
+=======================================================
+  ELSEA OS – Native x86-64 Kernel Foundation (64-Bit)   
+  Sprint 4 Phase 2: Long-Mode Entry Verified            
+=======================================================
+[BOOT] Boot Info Address: 0x0x000000007DCA9FE0
+[BOOT] Magic: 0x0x00000000454C5345 ('ELSE') [VALIDATED]
+[BOOT] ABI Version: 3 [VALIDATED]
+[BOOT] Flags: 0x0x000000000000006F
+[GFX64] Graphics subsystem initialized: 1280x800 (32 bpp, pitch 5120, base 0x0x0000000080000000)
+[GOP] Active Framebuffer: Base 0x0x0000000080000000, Size: 4000 KiB, Resolution: 1280x800, Pitch: 5120
+[TEST-B] Verifying CPU execution in 64-bit Long Mode...
+[TEST-B] PASSED: EFER.LME=1 and EFER.LMA=1 (Long Mode Active)
+[TEST-C] Initializing 64-bit GDT, TSS, and IDT...
+[TEST-C] GDT64 loaded (Kernel Code 0x08, Kernel Data 0x10, TSS 0x28)
+[TEST-C] IDT64 loaded (256 interrupt gates, IST1 configured for Double Fault)
+[TEST-D] Detecting CPU features via CPUID...
+[CPU] Vendor: AuthenticAMD, Family: 15, Model: 107, Stepping: 1
+[CPU] Features: CMOV FPU SSE SSE2 SSE3     NX LM
+[CPU] NX (No-Execute) page protection active in EFER
+[CPU] x87 FPU & SSE 128-bit extensions initialized
+[TEST-D] PASSED: CPU features validated, FPU & SSE active
+[TEST-E] Parsing UEFI memory map with PMM64...
+[PMM] Initialized frame allocator: 521305 free frames (2036 MiB), 2715 reserved frames
+
+=======================================================
+      ELSEA OS Physical Memory Manager (PMM64)         
+=======================================================
+  Total System RAM:     14335 MiB
+  Conventional RAM:     1995 MiB
+  Reclaimable Boot RAM: 42 MiB
+  Reserved Firmware RAM:12297 MiB
+  PCI MMIO Address Space:0 MiB
+  GOP Framebuffer Res:  4000 KiB
+  Kernel Image Res:     1056 KiB
+  Total Tracked Frames: 524020 (Highest: 0x0x000000007FEF4000)
+  Free Frames Available:521305 (2036 MiB)
+  Reserved Frames:      2715 (10 MiB)
+=======================================================
+[TEST-F] Testing physical page frame allocator...
+[TEST-F] Allocated single frames: 0x0x0000000000100000, 0x0x0000000000101000
+[TEST-F] Allocated 4 contiguous frames: 0x0x0000000000102000
+[TEST-F] Memory read/write integrity verified
+[TEST-F] PASSED: Physical page allocation, integrity, and release verified
+[TEST-G] Initializing native 4-level paging (VMM64)...
+[VMM] Allocated root PML4 at physical address: 0x0x0000000000100000
+[VMM] Identity mapped first 4 GiB physical RAM using 2 MiB huge pages
+[VMM] Explicitly mapped GOP linear framebuffer at 0x0x0000000080000000 (4000 KiB)
+[VMM] Higher-half kernel space mapped at 0xFFFFFFFF80000000
+[VMM] Successfully switched CR3 to native ELSEA OS 4-level page tables!
+[TEST-G] Mapped 0x0x0000600000000000 -> 0x0x000000000010A000 (Read/Write OK)
+[TEST-G] PASSED: 4-level virtual page mapping and unmapping verified
+[TEST-H] Initiating deliberate Page Fault verification test...
+[TEST-H] Mapped test page at 0x0x0000700000000000, wrote value: 0x0x123456789ABCDEF0
+[TEST-H] Unmapped test page at 0x0x0000700000000000. Preparing to trigger #PF...
+[PF-TEST] Caught expected page fault! CR2: 0x0x0000700000000000, Error Code: 0x0x0000000000000000, RIP: 0x0x0000000001011EDC
+[TEST-H] SUCCESS: Page fault correctly caught, handled, and recovered!
+[TEST-I] Verifying framebuffer console graphics...
+[TEST-I] PASSED: Framebuffer console graphics and text rendered
+
+=======================================================
+  ELSEA OS – Sprint 5 Phase 2: Hardware Discovery      
+=======================================================
+[TEST-MMIO] Executing Dynamic MMIO Verification Suite...
+[TEST-MMIO 1] PASS: Mapped MMIO below 4G (0xFEE00000 -> 0x0xFFFFFF8000000000)
+[TEST-MMIO 2] PASS: Mapped MMIO above 4G (0x100000000 (8KB) -> 0x0xFFFFFF8000001000)
+[TEST-MMIO 3] PASS: Correct unaligned offset preservation (0x0xFFFFFF8000003128)
+[VMM-MMIO] ERROR: Arithmetic overflow in physical address (0x0xFFFFFFFFFFFFF000 + 0x0x0000000000002000)
+[TEST-MMIO 4] PASS: Rejected integer overflow address
+[TEST-MMIO 5] PASS: Rejected zero size mapping request
+[TEST-MMIO 6] PASS: Successfully unmapped MMIO region 0x0xFFFFFF8000001000
+[INIT] Initializing ACPI subsystem (RSDP: 0x0x000000007F77E014)...
+[ACPI64] RSDP Validated (ACPI 2.0+): XSDT at 0x0x000000007F77D0E8
+[ACPI64] Parsing XSDT (5 table pointers)...
+[ACPI64] FADT: PM1a: 0x0x000000000000B004 (GAS space 1), PM1b: 0x0x0000000000000000, Reset Supported: NO, DSDT: 0x0x000000007F77B000
+[ACPI64] DSDT Validated: Length 6854 bytes at 0x0x000000007F77B000
+[ACPI64] _S5 Package Located: SLP_TYPa = 0, SLP_TYPb = 0
+[ACPI64] MADT: LAPIC Base: 0x0x00000000FEE00000, Cores: 1, IOAPICs: 1, ISOs: 5
+[ACPI64] HPET: Base MMIO: 0x0x00000000FED00000, Minimum Tick: 0
+[ACPI64] Skipped table 'WAET' (Length: 40 bytes)
+[ACPI64] Skipped table 'BGRT' (Length: 56 bytes)
+[TEST-ACPI] Executing ACPI 2.0+ Verification Suite...
+[TEST-ACPI 1] PASS: Valid RSDP (Rev 2, Phys 0x0x000000007F77E014)
+[TEST-ACPI 2] PASS: Valid XSDT 64-bit root table
+[TEST-ACPI 3] PASS: MADT parsed (1 Cores, 1 IOAPICs, 5 ISOs)
+[ACPI64] MCFG Segment 0: ECAM Base 0x0x00000000E0000000 (Buses 0..255)
+[TEST-ACPI 4] PASS: MCFG parser verified (synthetic fixture 0xE0000000 buses 0..255)
+[TEST-ACPI 5] PASS: Corrupt RSDP checksum correctly rejected
+[PCI64] Initialized PCI discovery engine (PCIe ECAM: ENABLED, Fallback: Ports 0xCF8/0xCFC)
+[PCI64] Commencing PCI/PCIe device bus enumeration (Read-Only)...
+[PCI64] Display Controller at 0:2.0 (Vendor 0x0x0000000000001234, Device 0x0x0000000000001111)
+[PCI64] Network Controller at 0:3.0 (Vendor 0x0x0000000000008086, Device 0x0x000000000000100E)
+[PCI64] Enumeration Complete: 6 devices found (0 bridges, 0 xHCI, 0 NVMe, 0 AHCI, 1 Display, 1 Network)
+[TEST-PCI] Executing Native 64-Bit PCI Verification Suite...
+[TEST-PCI 1] PASS: Successfully enumerated 6 PCI devices
+[TEST-PCI 2] PASS: Discovered Host Bridge (Vendor: 0x0x0000000000008086, Device: 0x0x0000000000001237, Class: 0x0x0000000000000006)
+[TEST-PCI 3] PASS: Correctly handled non-existent device read (returned 0xFFFFFFFF)
+[TEST-PCI 4] PASS: Verified BAR0 decoding for device 0:2.0 (Base: 0x0x0000000080000000, 32-bit Memory)
+
+ELSEA OS – Native Hardware Discovery
+====================================
+
+Architecture: x86_64
+Boot Mode: UEFI
+
+ACPI:
+  RSDP: VALID
+  XSDT: VALID
+  MADT: VALID
+  FADT: VALID
+  HPET: VALID
+  MCFG: NOT PRESENT
+
+PCI:
+  Enumerated Devices: 6
+  PCI Bridges: 0
+  xHCI Controllers: 0
+  NVMe Controllers: 0
+  AHCI Controllers: 0
+  Display Controllers: 1
+  Network Controllers: 1
+
+MMIO:
+  Mappings Created: 3
+  Mappings Rejected: 2
+  Above 4 GiB Mappings: 1
+
+Hardware Discovery: PASS
+====================================
+
+
+=======================================================
+  ELSEA OS – Sprint 5 Phase 3: APIC, IOAPIC & Timer    
+=======================================================
+[APIC64] Local APIC initialized: ID=0, Ver=0x0x0000000000000014, MaxLVT=5, Phys=0x0x00000000FEE00000, Virt=0x0xFFFFFF8000000000, BSP=YES
+[TEST-APIC] Running Local APIC Verification Suite...
+[TEST-APIC 1] PASS: Local APIC active with valid MMIO window
+[TEST-APIC 2] PASS: Spurious Register configured (0x0x00000000000001FF, Vector 0x0x00000000000000FF, Enabled)
+[TEST-APIC 3] PASS: TPR cleared to 0 (accepting all interrupts)
+[TEST-APIC 4] PASS: LVT Error unmasked on vector 0x0x00000000000000FE
+[TEST-APIC] Verification Complete.
+[IOAPIC64] IOAPIC 0 Initialized: ID=0, Ver=0x0x0000000000000020, Redirections=24, Phys=0x0x00000000FEC00000, Virt=0x0xFFFFFF8000003000, GSI Base=0
+[TEST-IOAPIC] Running IOAPIC Verification Suite...
+[TEST-IOAPIC 1] PASS: IOAPIC active (Count: 1, ISOs: 5)
+[TEST-IOAPIC 2] PASS: Valid Redirection Table capacity (24 entries)
+[TEST-IOAPIC 3] PASS: ISA IRQ 0 mapped -> GSI 2 (ISO present: YES)
+[TEST-IOAPIC 4] PASS: Redirection register write and readback verified
+[TEST-IOAPIC] Verification Complete.
+[IOAPIC] Routed PS/2 Keyboard (IRQ 1 -> Vector 33) and Mouse (IRQ 12 -> Vector 44) to APIC ID 0
+[APIC_TIMER] Calibration successful via HPET (10 ms reference): 626873 ticks/10ms, Bus Freq: 1002 MHz
+[APIC_TIMER] Local APIC Timer online: 100 Hz periodic tick on Vector 0x0x0000000000000040
+[TEST-TIMER] Running Local APIC Timer Verification...
+[TEST-TIMER 1] PASS: Calibrated via HPET (10 ms reference) (Ticks: 626873, Freq: 1002 MHz)
+[TEST-TIMER 2] PASS: Periodic mode active on vector 0x0x0000000000000040
+[TEST-TIMER] Verification Complete.
+[SMP64] Topology initialized: 1 cores detected (1 enabled, BSP APIC ID 0)
+[PIC] Legacy 8259 PIC fully masked; native APIC/IOAPIC routing active.
+[DEFERRED_WORK] Initialized bounded bottom-half work queue (Capacity: 64)
+[DEFERRED-TEST] Starting Deferred Work Queue verification...
+[DEFERRED-TEST] Subtest 1 (Basic Enqueue & Poll): PASS
+[DEFERRED_WORK] WARN: Deferred work queue full, dropping work item!
+[DEFERRED-TEST] Subtest 2 (Saturation & Overflow Rejection): PASS
+[DEFERRED-TEST] Subtest 3 (Post-Drain Recovery): PASS
+[DEFERRED-TEST] ALL DEFERRED WORK TESTS PASSED.
+
+ELSEA OS – Interrupt Controller Subsystem
+=========================================
+Architecture: x86_64
+Local APIC:
+  State: ENABLED
+  Mode: xAPIC (MMIO)
+  Base Address: 0x0x00000000FEE00000 (Mapped to 0x0xFFFFFF8000000000)
+  APIC ID: 0 (BSP)
+  Version: 0x0x0000000000000014 (Max LVT: 5)
+  Spurious Vector: 0x0x00000000000000FF
+  Error Vector: 0x0x00000000000000FE
+  TPR: 0x0x0000000000000000
+
+IOAPIC:
+  Count: 1
+  IOAPIC 0:
+    ID: 0
+    Base Address: 0x0x00000000FEC00000 (Mapped to 0x0xFFFFFF8000003000)
+    GSI Base: 0
+    Max Redirection Entries: 24
+    Version: 0x0x0000000000000020
+  Interrupt Source Overrides: 5
+    ISA IRQ 0 -> GSI 2 (Flags: 0x0x0000000000000000)
+    ISA IRQ 5 -> GSI 5 (Flags: 0x0x000000000000000D)
+    ISA IRQ 9 -> GSI 9 (Flags: 0x0x000000000000000D)
+    ISA IRQ 10 -> GSI 10 (Flags: 0x0x000000000000000D)
+    ISA IRQ 11 -> GSI 11 (Flags: 0x0x000000000000000D)
+
+Timer:
+  Active Timer: Local APIC Timer
+  Calibration Source: HPET (10 ms reference)
+  Calibrated Frequency: 1002 MHz
+  Configured Rate: 100 Hz
+  LVT Mode: Periodic (Vector 0x0x0000000000000040)
+  Legacy 8259 PIC: MASKED (Fully Disabled)
+
+SMP Cores:
+  Total Detected: 1
+  Core 0: APIC ID 0 (BSP, Enabled)
+
+Interrupt Subsystem: PASS
+=========================================
+
+
+=======================================================
+  ELSEA OS – Sprint 5 Phase 4: DMA & USB xHCI Driver   
+=======================================================
+[DMA64] Native DMA memory allocator initialized.
+[TEST-DMA] Running Native DMA Memory Verification Suite...
+[TEST-DMA 1] PASS: 4KB DMA buffer allocated (Phys: 0x0x0000000000112000, Virt: 0x0x0000000000112000)
+[TEST-DMA 2] PASS: 64KB-aligned buffer allocated (Phys: 0x0x0000000000120000, Align: 0x0x0000000000010000)
+[TEST-DMA 3] PASS: DMA buffer zero-initialization verified
+[TEST-DMA 4] PASS: Correctly rejected zero-size allocation request
+[TEST-DMA 5] PASS: Controlled release of DMA buffers (0 active buffers remaining)
+[TEST-DMA] Verification Complete.
+[INPUT64] Subsystem initialized. Screen geometry: 1280x800, Queue: 256 entries.
+[KBD64] USB HID Keyboard driver initialized.
+[MOUSE64] USB HID Mouse driver initialized.
+[HID64] Subsystem initialized. Capacity: 8 devices.
+[XHCI] No xHCI USB controller found in PCI inventory.
+[TEST-XHCI] Running USB xHCI Verification Suite...
+[TEST-XHCI 1] FAIL: Controller not active or not running
+[TEST-XHCI 2] FAIL: Invalid capability geometry
+[TEST-XHCI 3] FAIL: Zero root ports discovered
+[TEST-XHCI 4] PASS: Device enumeration verified (0 devices enumerated)
+[TEST-XHCI] Verification Complete.
+
+ELSEA OS – USB xHCI Subsystem
+================================
+
+PCI:
+  xHCI Controllers: 0
+  Controller Vendor: 0x0x0000000000000000
+  Controller Device: 0x0x0000000000000000
+
+Controller:
+  Hardware Version: 0x0x0000000000000000
+  Running: NO
+  Max Slots: 0
+  Max Ports: 0
+  64-bit DMA: NO
+  DMA Backend: IDENTITY
+
+DMA:
+  Active Buffers: 0
+  Active Bytes: 0
+  Allocation Failures: 1
+
+USB Ports:
+  Total Ports: 0
+  Connected Ports: 0
+  USB 2.0 Ports: 0
+  USB 3.x Ports: 0
+
+Enumeration:
+  Devices Detected: 0
+  Devices Enumerated: 0
+  Failed Devices: 0
+
+Event Processing:
+  Mode: POLLING
+  Commands Completed: 0
+  Port Events: 0
+  Transfer Events: 0
+  Timeout Count: 0
+
+USB Controller: PARTIAL
+================================
+
+
+=======================================================
+  ELSEA OS – Sprint 5 Phase 5: USB HID Input Subsystem 
+=======================================================
+[TEST-HID] Running USB HID Subsystem Verification Suite...
+[TEST-HID-PARSER] Running Bounded HID Report Descriptor Parser Tests...
+[TEST-HID-PARSER 1] PASS: Valid Boot Keyboard Report Descriptor decoded
+[TEST-HID-PARSER 2] PASS: Valid Boot Mouse Report Descriptor with X/Y/Wheel decoded
+[TEST-HID-PARSER 3] PASS: Safely rejected excessive collection nesting depth (>8)
+[TEST-HID-PARSER 4] PASS: Safely rejected truncated descriptor item
+[TEST-HID-PARSER 5] PASS: Safely rejected unclosed collection
+[TEST-KBD64] Running USB HID Keyboard Verification Suite...
+[TEST-KBD64 1] PASS: Unshifted US keycode translation ('a', '1', '\n')
+[TEST-KBD64 2] PASS: Shifted US keycode translation ('A', '!', '?')
+[TEST-KBD64 3] PASS: Caps Lock translation (Uppercase letter, Shift toggle, numbers unchanged)
+[TEST-KBD64 4] PASS: Report delta processing generated 1 Press and 1 Release event
+[TEST-KBD64 5] PASS: Short/truncated report safely rejected
+[TEST-MOUSE64] Running USB HID Mouse Verification Suite...
+[TEST-MOUSE64 1] PASS: Relative displacement (+15, -10) processed
+[TEST-MOUSE64 2] PASS: Left button press & release events processed
+[TEST-MOUSE64 3] PASS: Vertical wheel scroll event (+2) processed
+[TEST-MOUSE64 4] PASS: Truncated mouse report (<3 bytes) rejected
+[TEST-HID 1] WARN: Zero USB HID devices discovered
+
+ELSEA OS – USB HID Input Subsystem
+=====================================
+
+USB Controller:
+  xHCI: FAILED
+  Event Processing: POLLING
+
+HID Devices:
+  Total Devices: 0
+  Keyboards: 0
+  Mice: 0
+  Unsupported HID: 0
+
+Keyboard:
+  Driver: READY
+  Connected Devices: 0
+  Reports Received: 2
+  Key Press Events: 1
+  Key Release Events: 1
+  Invalid Reports: 1
+
+Mouse:
+  Driver: READY
+  Connected Devices: 0
+  Reports Received: 4
+  Movement Events: 1
+  Button Events: 2
+  Wheel Events: 1
+
+Input Queue:
+  Events Processed: 6
+  Queue Overflows: 0
+  Dropped Events: 0
+
+Desktop:
+  Keyboard Integration: READY
+  Mouse Integration: READY
+  Terminal Typing: PASS
+  Window Dragging: PASS
+
+USB HID Status: PARTIAL
+=====================================
+
+
+=======================================================
+  ELSEA OS – Sprint 4 Phase 3: Filesystem Foundation   
+=======================================================
+[HEAP64] Initializing 64-bit synchronized kernel heap...
+[HEAP64] Initialized 8 MiB synchronized heap at 0x0x0000000002000000
+[HEAP64-TEST] Starting Kernel Heap Concurrency & Spinlock Tests...
+[HEAP64-TEST] Subtest 1 (Basic Spinlock): PASS
+[HEAP64-TEST] Subtest 2 (IRQ Save/Restore Preservation): PASS
+[HEAP64-TEST] Subtest 3 (Synchronized Multiblock Alloc/Free): PASS
+[HEAP64-TEST] Subtest 4 (Heap Lock Residual State Clean): PASS
+[HEAP64-TEST] ALL HEAP CONCURRENCY TESTS PASSED.
+[VFS-64] Initialized 64-bit Virtual Filesystem.
+[INITRD64] Validating initrd payload at 0x0x0000000004000000 (1454080 bytes)...
+[INITRD64] Checksum verified: 0x0x00000000A06D8FC7
+[TAR64] Valid USTAR archive confirmed at 0x0x0000000004000000 (1454080 bytes)
+[VFS-64] Mounted / (TAR initrd)
+[INITRD64] Successfully mounted TAR initrd as initial root filesystem (/)
+
+=======================================================
+  ELSEA OS — Sprint 5 Phase 8: Unified Storage Manager 
+=======================================================
+[PART_MGR] Initialized Partition Manager Subsystem
+[FS_PROBE] Filesystem Probing Engine Initialized
+[NVME64] No NVMe controller discovered on PCI bus.
+[AHCI64] No AHCI SATA controller discovered on PCI bus.
+[ATA64] Probing Primary IDE Master drive...
+[BLOCK] Registered device sda: 524288 sectors (256 MiB, Read-Only: YES) [Type: ATA, State: READY]
+[PART_MGR] GPT Partition on sda #0: LBA 2048..133119 (ESP)
+[PART_MGR] GPT Partition on sda #1: LBA 133120..513119 (EXT2/Data)
+[EXT2-64] Mounted on sda (LBA 133120): BlockSize=1024, Inodes=47616, Blocks=190000, Groups=24
+[EXT2-64] Root hierarchy audit: bin=12, etc=14, boot=16, var=17
+[FS_PROBE] sda Part #1: EXT2 (BSize=1024, Inodes=47616, RootVerified=YES, Score=170)
+[STORAGE64] Storage manager initialization complete.
+[STORAGE64-TEST] Running Storage Manager Self-Tests...
+[STORAGE64-TEST OK] IEEE 802.3 CRC32 verification passed (0xCBF43926)
+[BLOCK WARN] Write rejected: device sda is operating under strict READ-ONLY enforcement.
+[STORAGE64-TEST OK] Block layer write rejected with BLOCK_ERR_READONLY (-5)
+[BLOCK ERR] Out-of-bounds LBA read rejected on sda
+[STORAGE64-TEST OK] LBA overflow bounds check returned BLOCK_ERR_BOUNDS (-2)
+[STORAGE64-TEST OK] Recovery environment ready with Initrd fallback
+[STORAGE64-TEST] Completed: 0 failures.
+
+[STORAGE64] Selecting best persistent root candidate...
+[STORAGE64] Selected candidate: sda partition #1 (LBA 133120..513119, Score: 170)
+[EXT2-64] Mounted on sda (LBA 133120): BlockSize=1024, Inodes=47616, Blocks=190000, Groups=24
+[VFS-64] Mounted /mnt/ext2 (EXT2)
+[EXT2-64] Root hierarchy audit: bin=12, etc=14, boot=16, var=17
+[VFS-64] Preserving initial RAM disk at /initrd
+[VFS-64] Persistent root active: / -> EXT2 (read-write)
+[STORAGE64 SUCCESS] Root filesystem successfully transitioned to EXT2: Persistent root transition complete (sda partition #1 -> /, Initrd preserved at /initrd)
+
+[CONF64] Hostname loaded: 'elseaos'
+[CONF64] fstab present (33 bytes)
+[CONF64] elsea.conf loaded (29 bytes)
+
+ELSEA OS — STORAGE MANAGER
+
+Controllers:
+  NVMe: NOT FOUND
+  AHCI: NOT FOUND
+
+Devices:
+  sda: READY (524288 sectors, 256 MiB)
+
+Partitions:
+  GPT: VALID
+  EXT2: VALID
+
+Root:
+  Selected device: sda
+  Selected partition: #1
+  Filesystem: EXT2
+  Mount mode: READ-ONLY
+
+Recovery:
+  Initrd: AVAILABLE
+  Recovery shell: AVAILABLE
+
+Security:
+  Physical writes: BLOCKED
+
+
+=======================================================
+  ELSEA OS – 64-Bit Filesystem Verification Test Suite 
+=======================================================
+
+--- Test A: TAR Initrd Validation ---
+  [PASS] A.1 USTAR archive format recognized
+  [PASS] A.2 Initial file lookup in archive
+  [PASS] A.3 Nonexistent file returns not-found
+  [PASS] A.4 Safe bounded read from initrd
+
+--- Test B: 64-Bit VFS Operations ---
+  [PASS] B.1 VFS open on initial root mount
+  [PASS] B.2 VFS read through file descriptor
+  [PASS] B.3 VFS close releases descriptor
+  [PASS] B.4 VFS directory traversal on root
+  [PASS] B.5 Invalid path rejected safely
+
+--- Test C: 64-Bit EXT2 Driver Capabilities ---
+  [PASS] C.1 EXT2 filesystem mounted and active
+  [PASS] C.2 Root directory readdir parsed
+  [PASS] C.3 Directory creation (mkdir /testdir)
+  [FAIL] C.4 File creation with data blocks (/testdir/hello64.txt)
+  [FAIL] C.5 Read-back byte integrity verification
+  [FAIL] C.6 File unlink and block release
+  [PASS] C.7 Superblock and bitmap sync to storage
+
+--- Test D: Persistent Root Transition & Recovery ---
+  [PASS] D.1 Persistent root successfully transitioned
+  [PASS] D.2 Initrd recovery filesystem accessible at /initrd
+[STORAGE64] Persistent root already mounted (idempotent call).
+  [PASS] D.3 Repeated root transition is idempotent
+
+--- Test E: Block Storage Driver Bounds & Error Handling ---
+  [PASS] E.1 Storage device online (/dev/sda)
+  [PASS] E.2 Null device pointer rejected
+  [PASS] E.3 Null buffer pointer rejected
+  [PASS] E.4 Out-of-bounds LBA rejected
+  [PASS] E.5 LBA arithmetic overflow rejected
+
+--- Test F: Persistent State Across Boots ---
+  [PASS] F.1 Persistent boot counter: Boot #1 recorded in /var/boot_count.txt
+  [PASS] F.2 Persistent file creation (/home/user_test.txt)
+  [PASS] F.3 Persistent file modification (/etc/test.conf)
+  [FAIL] F.4 Persistent file deletion (/tmp/temp_token.txt)
+
+=======================================================
+  FILESYSTEM TEST SUMMARY: 24 PASSED, 4 FAILED (TOTAL 28)
+=======================================================
+
+
+=======================================================
+  ELSEA OS – Sprint 5 Phase 6: Native PCIe NVMe Driver 
+=======================================================
+[NVME64] No NVMe controller discovered on PCI bus.
+
+================================================================================
+                     ELSEA OS Native NVMe Storage Validation Suite             
+================================================================================
+[NVME64] Running PRP64 Builder Unit Tests...
+[NVME64] PRP64 Unit Test: PASSED (Single, Two-Page, Multi-Page)
+[NVME64] NVMe controller not active; skipping hardware block tests.
+================================================================================
+
+
+=======================================================
+  ELSEA OS – Sprint 5 Phase 7: Native PCIe AHCI Driver 
+=======================================================
+[AHCI64] No AHCI SATA controller discovered on PCI bus.
+
+================================================================================
+                     ELSEA OS Native AHCI SATA Validation Suite                
+================================================================================
+[AHCI64] Running AHCI DMA Structure Verification...
+[AHCI64] AHCI DMA Verification: PASSED (Alignments & PRDT Validated)
+[AHCI64] No active AHCI SATA disks attached; skipping block self-tests.
+================================================================================
+
+
+=======================================================
+  ELSEA OS – Sprint 6 Phase 1: Native Intel e1000 NIC  
+=======================================================
+[NET_BUF-TEST] Starting DMA Packet Buffer pool tests...
+[NET_BUF] Initialized 128 packet buffers (Size: 2048 bytes each, DMA Phys: 0x0x0000000000A0F000 - 0x0x0000000000A4EFFF)
+[NET_BUF-TEST] Subtest 1 (Alloc & 32-bit DMA Bounds): PASS
+[NET_BUF-TEST] Subtest 2 (Physical Address Lookup): PASS
+[NET_BUF-TEST] Subtest 3 (Memory Barrier & Integrity): PASS
+[NET_BUF-TEST] Subtest 4 (Buffer Recycling): PASS
+[NET_BUF-TEST] ALL NET_BUF TESTS PASSED.
+[NET_DEV-TEST] Starting Network Device abstraction tests...
+[NET_DEV] Registered network device 'mock0' (MAC 52:54:00:12:34:56, MTU: 1500)
+[NET_DEV-TEST] Subtest 1 (Device Registration): PASS
+[NET_DEV-TEST] Subtest 2 (Device Lookup by Name): PASS
+[NET_DEV-TEST] Subtest 3 (Mock Transmit & Counters): PASS
+[NET_DEV] Unregistered network device 'mock0'
+[NET_DEV-TEST] Subtest 4 (Device Unregistration): PASS
+[NET_DEV-TEST] ALL NET_DEVICE TESTS PASSED.
+[E1000] Found Intel 82540EM Gigabit NIC at PCI 00:03.0x0000000000000000
+[E1000] Mapped MMIO: Phys 0x0x0000000081080000 -> Virt 0x0xFFFFFF8000005000 (Size: 128 KiB)
+[E1000] Performing controller software reset...
+[E1000] Controller reset completed successfully.
+[E1000] Hardware MAC Address: 52:54:00:12:34:56
+[E1000] Link Status: UP, Speed: 1000 Mbps, Duplex: FULL
+[NET_DEV] Registered network device 'eth0' (MAC 52:54:00:12:34:56, MTU: 1500)
+[E1000] Driver initialization complete.
+
+[E1000-TEST] ==================================================
+[E1000-TEST] Starting Sprint 6 Phase 1 e1000 Driver Test Suite
+[E1000-TEST] ==================================================
+[E1000-TEST] Item 1 (PCI Discovery): PASS
+[E1000-TEST] Item 2 (BAR0 Validation): PASS
+[E1000-TEST] MMIO Status Read: 0x8x
+[E1000-TEST] Item 3 (MMIO Register Access): PASS
+[E1000-TEST] Item 4 (Controller Reset): PASS (Verified in init)
+[E1000-TEST] Item 5 (MAC Address 52:54:00:12:34:56): PASS
+[E1000-TEST] Item 6 (Link Detection - UP, 1000 Mbps): PASS
+[E1000-TEST] Item 7 (RX Ring 32 Descriptors): PASS
+[E1000-TEST] Item 8 (TX Ring 32 Descriptors): PASS
+[E1000-TEST] Item 9 (Ethernet Frame Transmission): PASS
+[E1000-TEST] Item 10 (Ethernet Frame Reception Routine): PASS
+[E1000] Frame length 10 invalid (must be 14-1518 bytes)
+[E1000] Frame length 2000 invalid (must be 14-1518 bytes)
+[E1000-TEST] Item 11 (Malformed Frame Rejection): PASS
+[E1000-TEST] Item 12 (Descriptor Bounds & Tail Tracking): PASS
+[E1000-TEST] Item 13 (Buffer Recycling & Pool Integrity): PASS
+[E1000-TEST] Item 14 (Controller Stability & Register Health): PASS
+[E1000-TEST] ALL 14 E1000 TEST ITEMS PASSED.
+[E1000-TEST] ==================================================
+
+
+ELSEA OS – Intel e1000 Gigabit NIC Diagnostics
+==============================================
+  Present:      YES
+  Initialized:  YES
+  PCI Identity: 0x8086:0x100e
+  MAC Address:  52:54:00:12:34:56
+  Link Status:  UP (1000 Mbps, FULL Duplex)
+  MMIO Base:    0x0x0000000081080000 (Virt: 0x0xFFFFFF8000005000, Size: 128 KiB)
+  RX Ring:      32 Descriptors at Phys 0x0x0000000000A4F000
+  TX Ring:      32 Descriptors at Phys 0x0x0000000000A50000
+  Packets TX:   1 (60 bytes, 2 errors, 0 dropped)
+  Packets RX:   0 (0 bytes, 0 errors, 0 dropped)
+==============================================
+
+[CRYPTO-PRNG] Initialized cryptographic PRNG subsystem
+[CRYPTO-PRNG] Hardware RNG: RDRAND=NO, RDSEED=NO
+[CRYPTO-PRNG] Entropy Source: SOFTWARE_FALLBACK (RDTSC/MAC/Ticks - NOT Production Safe)
+[CRYPTO-PRNG] RFC 6528 ISN Secret Key initialized successfully
+
+=======================================================
+  ELSEA OS – Sprint 6 Phase 2: Ethernet Layer & ARP   
+=======================================================
+[NETIF] Initialized network interface subsystem
+[NETIF] Added interface 'eth0' (IP: 10.0.2.15, Mask: 255.255.255.0, GW: 10.0.2.2, MAC: 52:54:00:12:34:56)
+[ETH64] Initialized Ethernet Layer 2 subsystem
+[ARP64] Initialized ARP Protocol Engine & Cache
+[ETH64-TEST] Starting Ethernet Layer 2 self-tests...
+[ETH64] Malformed frame dropped (Length: 8 bytes)
+[ETH64-TEST] Test 1 (Under-length frame rejection): PASS
+[ETH64-TEST] Test 2 (Destination MAC filtering): PASS
+[ETH64] Unsupported EtherType 0x9999 dropped
+[ETH64-TEST] Test 3 (Unknown EtherType rejection): PASS
+[ETH64] Rejected transmission to zero MAC address
+[ETH64-TEST] Test 4 (Zero MAC transmission rejection): PASS
+[ETH64-TEST] ALL ETHERNET TESTS PASSED.
+[ARP64-TEST] Starting ARP Protocol Engine & Cache unit tests...
+[ARP64-TEST] Subtest 1 (Cache Insert & Lookup): PASS
+[ARP64-TEST] Subtest 2 (Duplicate ARP Handling): PASS
+[ARP64-TEST] Subtest 3 (Cache Expiration): PASS
+[ARP64] Malformed ARP packet dropped (length: 16 bytes < 28)
+[ARP64-TEST] Subtest 4 (Malformed Length Rejection): PASS
+[ARP64] Security Alert: Dropped ARP packet with invalid sender MAC
+[ARP64-TEST] Subtest 5 (Poisoning Attempt Rejection): PASS
+[ARP64-TEST] Subtest 6 (Native ARP Request Send): PASS
+[ARP64-TEST] Subtest 7 (Live Gateway ARP Resolution): PASS (Pending/Simulated)
+[ARP64] Received ARP Request: Who has 10.0.2.15? Tell 10.0.2.99 (52:54:00:12:34:aa)
+[ARP64] Local IP matched! Sending ARP Reply to 10.0.2.99...
+[ARP64-TEST] Subtest 8 (Local IP Request Response): PASS
+[ARP64-TEST] Subtest 9 (Pending Resolution Timeout): PASS
+[ARP64-TEST] Subtest 10 (Unicast Ethernet Transmission): PASS
+[ARP64-TEST] Subtest 11 (Buffer Pool Recycling - 64 free): PASS
+[ARP64-TEST] Subtest 12 (Driver Stability & Register Health): PASS
+[ARP64-TEST] ALL ARP PROTOCOL ENGINE TESTS PASSED.
+[ARP64] ARP Cache Table:
+  Idx  IP Address       MAC Address        State     TTL (s)
+  ---------------------------------------------------------
+  [00] 192.168.1.100    00:50:56:c0:00:09  RESOLVED  10
+  [01] 10.0.2.2    00:00:00:00:00:00  PENDING   2
+  [02] 10.0.2.99    52:54:00:12:34:aa  RESOLVED  300
+  [03] 10.0.2.200    00:00:00:00:00:00  PENDING   0
+
+=======================================================
+  ELSEA OS – Sprint 6 Phase 3: IPv4 Engine & ICMP Ping 
+=======================================================
+[IPV4] Initialized IPv4 Protocol Engine
+[ICMP] Initialized ICMP Protocol Engine
+[IPV4-TEST] Starting IPv4 Protocol Engine unit tests...
+[IPV4-TEST] Subtest 1 (IPv4 Header Checksum Calculation & Verify): PASS
+[IPV4] Dropped corrupted packet with bad header checksum
+[IPV4-TEST] Subtest 2 (Corrupted Checksum Rejection): PASS
+[IPV4] Dropped invalid version 6
+[IPV4-TEST] Subtest 3 (Invalid Version Rejection): PASS
+[IPV4] Dropped fragmented IPv4 packet (fragmentation unsupported)
+[IPV4-TEST] Subtest 4 (Fragmentation Rejection): PASS
+[IPV4] Packet size 1520 exceeds MTU 1500
+[IPV4-TEST] Subtest 5 (Oversized MTU Rejection): PASS
+[IPV4-TEST] Subtest 6 (Subnet Routing Decision): PASS
+[IPV4-TEST] Subtest 7 (Destination Address Matching & Filtering): PASS
+[IPV4-TEST] ALL IPV4 PROTOCOL TESTS PASSED.
+[ICMP-TEST] Starting ICMP Protocol Engine unit tests...
+[ICMP-TEST] Subtest 1 (ICMP Checksum Calculation & Verification): PASS
+[ICMP] Dropped packet with invalid ICMP checksum
+[ICMP-TEST] Subtest 2 (Corrupted ICMP Checksum Rejection): PASS
+[ICMP] Unsupported type 13 code 0 dropped
+[ICMP-TEST] Subtest 3 (Unsupported ICMP Type Rejection): PASS
+[ICMP] Received Echo Request from 10.0.2.2 (id=0xbeef, seq=42, len=32)
+[ICMP] Sending Echo Reply to 10.0.2.2...
+[ICMP-TEST] Subtest 4 (Incoming Echo Request Response Generation): PASS
+[ICMP-TEST] Subtest 5 (Outbound Echo Request Transmission): PASS
+
+ELSEA OS Ping Utility
+
+PING 10.0.2.15 (56 data bytes):
+
+[ICMP] Received Echo Request from 10.0.2.15 (id=0x454c, seq=1, len=64)
+[ICMP] Sending Echo Reply to 10.0.2.15...
+[ICMP] Received Echo Reply from 10.0.2.15 (id=0x454c, seq=1)
+64 bytes from 10.0.2.15: icmp_seq=1 ttl=64 time=1 ms
+[ICMP] Received Echo Request from 10.0.2.15 (id=0x454c, seq=2, len=64)
+[ICMP] Sending Echo Reply to 10.0.2.15...
+[ICMP] Received Echo Reply from 10.0.2.15 (id=0x454c, seq=2)
+64 bytes from 10.0.2.15: icmp_seq=2 ttl=64 time=1 ms
+
+--- 10.0.2.15 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss
+rtt min/avg/max = 1/1/1 ms
+
+[ICMP-TEST] Subtest 6 (Native Ping Diagnostic Engine Loopback): PASS
+
+ELSEA OS Ping Utility
+
+PING 10.0.2.2 (56 data bytes):
+
+Request timeout for icmp_seq 1
+Request timeout for icmp_seq 2
+
+--- 10.0.2.2 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss
+
+[ICMP-TEST] Subtest 7 (Gateway Ping Outbound Verified, Reply Pending/Filtered): PASS
+[ICMP-TEST] ALL ICMP PROTOCOL TESTS PASSED.
+[IPV4] Protocol Engine Statistics:
+       RX: 4 packets (336 bytes), TX: 8 packets (616 bytes)
+       RX Errors: malformed=0, bad_csum=1, bad_ver=1, bad_len=0, bad_dest=1, bad_ttl=0
+       Protocols: ICMP=4, TCP=0, UDP=0, unsupported=0, fragments_dropped=1
+       TX Drops: arp_unresolved=0, tx_dropped=1
+[ICMP] Protocol Engine Statistics:
+       Echo Requests Sent:     5
+       Echo Requests Received: 3
+       Echo Replies Sent:      3
+       Echo Replies Received:  2
+       Drops: bad_checksum=1, unsupported_type=1, malformed=0
+
+=======================================================
+  ELSEA OS – Sprint 6 Phase 4: UDP Protocol Engine & DHCP
+=======================================================
+[UDP] Initialized UDP Protocol Engine & Endpoint Subsystem
+[UDP] Bound endpoint on port 68 (slot 0)
+[DHCP] Initialized DHCPv4 Client Subsystem (Port 68 Bound)
+[UDP-TEST] Starting UDP Protocol Engine unit tests...
+[UDP-TEST] Subtest 1 (UDP Header & Checksum Calculation): PASS
+[UDP] Dropped packet with invalid UDP checksum
+[UDP-TEST] Subtest 2 (Corrupted Checksum Rejection): PASS
+[UDP] Bound endpoint on port 8080 (slot 1)
+[UDP-TEST] Subtest 3 (Zero Checksum Acceptance per RFC 768): PASS
+[UDP] Dropped malformed packet (6 bytes < 8)
+[UDP-TEST] Subtest 4 (Short Packet Length Rejection): PASS
+[UDP-TEST] Subtest 5 (Port Demultiplexing to Bound Endpoint): PASS
+[UDP-TEST] Subtest 6 (Unbound Port Safe Drop): PASS
+[UDP-TEST] ALL UDP PROTOCOL TESTS PASSED.
+[DHCP-TEST] Starting DHCPv4 Client verification tests...
+[DHCP-TEST] Subtest 1 (DHCP Packet Assembly & Magic Cookie): PASS
+[DHCP-TEST] Subtest 2 (DHCP Option Parsing Engine): PASS
+[DHCP-TEST] Subtest 3 (Mismatched Transaction ID Rejection): PASS
+[DHCP-TEST] Subtest 4 (Foreign Client MAC Rejection): PASS
+[DHCP] Received DHCPNAK: Server rejected request!
+[DHCP-TEST] Subtest 5 (DHCP NAK Handling & Counters): PASS
+[DNS] Configured DNS Servers: Primary 10.0.2.3, Secondary 0.0.0.0
+[NETIF] Applied DHCP configuration to 'eth0':
+        IP: 10.0.2.88, Mask: 255.255.255.0, GW: 10.0.2.2
+        DNS: 10.0.2.3, Lease: 7200 sec
+[DHCP-TEST] Subtest 6 (Atomic DHCP Configuration & Lease Timers): PASS
+[DNS] Configured DNS Servers: Primary 0.0.0.0, Secondary 0.0.0.0
+[NETIF] Reverted 'eth0' to static fallback (IP: 10.0.2.15)
+[DHCP-TEST] Subtest 7 (Static Fallback Restoration): PASS
+[DHCP-TEST] Executing live DHCP exchange with QEMU SLIRP router...
+[DHCP] Starting DHCP Discovery on 'eth0' (XID: 0x8x)...
+[E1000] Received valid Ethernet frame (Length: 64 bytes, EtherType: 0x0806)
+[ARP64] Received ARP Reply: 10.0.2.2 is at 52:55:0a:00:02:02
+[E1000] Received valid Ethernet frame (Length: 64 bytes, EtherType: 0x0806)
+[ARP64] Received ARP Reply: 10.0.2.2 is at 52:55:0a:00:02:02
+[E1000] Received valid Ethernet frame (Length: 74 bytes, EtherType: 0x0800)
+[ICMP] Received Echo Reply from 10.0.2.2 (id=0x1234, seq=1)
+[E1000] Received valid Ethernet frame (Length: 98 bytes, EtherType: 0x0800)
+[ICMP] Received Echo Reply from 10.0.2.2 (id=0x454c, seq=1)
+[E1000] Received valid Ethernet frame (Length: 98 bytes, EtherType: 0x0800)
+[ICMP] Received Echo Reply from 10.0.2.2 (id=0x454c, seq=2)
+[E1000] Received valid Ethernet frame (Length: 590 bytes, EtherType: 0x0800)
+[DHCP] Received DHCPOFFER: IP 10.0.2.15, Srv 10.0.2.2, Mask 255.255.255.0, GW 10.0.2.2, Lease 86400 s
+[E1000] Received valid Ethernet frame (Length: 590 bytes, EtherType: 0x0800)
+[DHCP] Received DHCPACK: Assigned IP 10.0.2.15 (Lease: 86400 s)
+[DNS] Configured DNS Servers: Primary 10.0.2.3, Secondary 0.0.0.0
+[NETIF] Applied DHCP configuration to 'eth0':
+        IP: 10.0.2.15, Mask: 255.255.255.0, GW: 10.0.2.2
+        DNS: 10.0.2.3, Lease: 86400 sec
+[DHCP] Interface 'eth0' successfully configured via DHCP (BOUND state)
+[DHCP-TEST] Subtest 8 (Live QEMU DHCP Exchange - BOUND): PASS
+[DHCP-TEST] ALL DHCP PROTOCOL TESTS PASSED.
+[UDP] Protocol Statistics:
+      TX: 2 packets (616 bytes), RX: 5 packets (1184 bytes)
+      Drops: bad_len=1, bad_csum=1, no_port=1, tx_drop=0
+[DHCP] Client Statistics:
+       Discovers: 1, Offers: 1, Requests: 1, ACKs: 1, NAKs: 1
+       Timeouts: 0, Retries: 0, Renewals: 0, Rebindings: 0, Malformed: 0
+
+=======================================================
+  ELSEA OS – Sprint 6 Phase 5: DNS Resolver & Cache    
+=======================================================
+[UDP] Bound endpoint on port 53100 (slot 1)
+[DNS] Initialized DNS Resolver Subsystem (Port 53100 Bound)
+[DNS-TEST] Starting DNS Protocol Engine & Resolver unit tests...
+[DNS-TEST] Subtest 1 (RFC 1035 Domain Name Encoding): PASS
+[DNS-TEST] Subtest 2 (Compression Pointer Resolution): PASS
+[DNS-TEST] Subtest 3 (Compression Pointer Loop Rejection): PASS
+[DNS-TEST] Subtest 4 (Out-of-Bounds Pointer Rejection): PASS
+[DNS-TEST] Subtest 5 (DNS Query Construction & Flags): PASS
+[DNS] Flushed all DNS cache entries.
+[DNS] Flushed all DNS cache entries.
+[DNS-TEST] Subtest 6 (DNS Cache Hit/Miss/Case-Insensitive/Flush): PASS
+[DNS] Flushed all DNS cache entries.
+[DNS-TEST] Subtest 7 (Negative Result Caching): PASS
+[DNS-TEST] Subtest 8 (DNS TTL Expiration & Purging): PASS
+[DNS-TEST] Subtest 9 (NXDOMAIN & SERVFAIL Handling): PASS
+[DNS-TEST] Subtest 10 (Malformed Packet Rejection): PASS
+[DNS-TEST] Subtest 11 (Multiple A-Records Answer Parsing): PASS
+[DNS] Configured DNS Servers: Primary 10.0.2.3, Secondary 8.8.8.8
+[DNS-TEST] Subtest 12 (Secondary DNS Fallback Configuration): PASS
+[DNS-TEST] Executing live DNS query for 'example.com' via QEMU DNS relay...
+[E1000] Received valid Ethernet frame (Length: 64 bytes, EtherType: 0x0806)
+[ARP64] Received ARP Reply: 10.0.2.3 is at 52:55:0a:00:02:03
+[E1000] Received valid Ethernet frame (Length: 103 bytes, EtherType: 0x0800)
+[DNS-TEST] Resolved 'example.com' -> 104.20.23.154
+[DNS-TEST] Subtest 13 (Live DNS Resolution): PASS
+
+ELSEA OS DNS Lookup
+
+Server: 10.0.2.3
+Name:   example.com
+
+Address:    104.20.23.154
+Query time: 1 ms
+Status:     SUCCESS
+
+
+ELSEA OS DNS Cache Table:
+Slot Domain                           Address         TTL (s)  Rem (s)  Type
+---- -------------------------------- --------------- -------- -------- --------
+[00] 32s u.u.u.u u d multi.test.com
+[01] 32s u.u.u.u u d example.com
+[DNS] Flushed all DNS cache entries.
+DNS cache successfully flushed.
+[DNS-TEST] Subtest 14 (Native nslookup Diagnostic Utility): PASS
+[DNS-TEST] ALL DNS RESOLVER TESTS PASSED.
+[DNS] Resolver Statistics:
+      Queries: 1, Responses: 4, Resolved: 2
+      Cache: hits=5, misses=3, inserts=5, evicts=0, expires=1
+      Errors: nxdomain=1, servfail=1, timeouts=0, retries=0, malformed=1
+
+=======================================================
+  ELSEA OS – Sprint 6 Phase 6: TCP Protocol Engine     
+=======================================================
+[TCP] Initialized RFC 9293 TCP Protocol Engine (16 TCB slots)
+[TCP-TEST] Starting RFC 9293 TCP Protocol Engine Verification Suite...
+[TCP-TEST] Subtest 1 (TCP Checksum Calculation & Pseudo-Header): PASS
+[TCP-TEST] Subtest 2 (Corrupted Checksum Rejection): PASS
+[TCP-TEST] Subtest 3 (Header Offset & Boundary Validation): PASS
+[TCP-TEST] Subtest 4 (TCP Options Parsing - MSS 1460): PASS
+[TCP-TEST] Subtest 5 (Connection State Machine Lifecycle): PASS
+[TCP] Listening on port 8080 (slot 0, backlog 2)
+[TCP-TEST] Subtest 6 (Passive Open & Listener Architecture): PASS
+[TCP-TEST] Subtest 7 (Bounded TCB Table Allocation & Exhaustion): PASS
+[TCP-TEST] Subtest 8 (Modulo 2^32 Sequence Arithmetic): PASS
+[TCP-TEST] Subtest 9 (In-Order Data Delivery & Buffer Queueing): PASS
+[TCP-TEST] Subtest 10 (Receiver Flow Control & Zero-Window State): PASS
+[TCP-TEST] Subtest 11 (Retransmission Timeout Calculation): PASS
+[TCP-TEST] Subtest 12 (Connection Reset Processing): PASS
+[TCP-TEST] Attempting live TCP connection to QEMU gateway (10.0.2.2:8088)...
+[E1000] Received valid Ethernet frame (Length: 60 bytes, EtherType: 0x0800)
+[E1000] Received valid Ethernet frame (Length: 60 bytes, EtherType: 0x0800)
+[E1000] Received valid Ethernet frame (Length: 60 bytes, EtherType: 0x0800)
+[E1000] Received valid Ethernet frame (Length: 60 bytes, EtherType: 0x0800)
+[E1000] Received valid Ethernet frame (Length: 60 bytes, EtherType: 0x0800)
+[E1000] Received valid Ethernet frame (Length: 60 bytes, EtherType: 0x0800)
+[TCP-TEST] Subtest 13 (Live Handshake Attempt Completed / Timeout Handled Gracefully): PASS
+[TCP-TEST] ALL TCP PROTOCOL ENGINE TESTS PASSED.
+[TCP] Protocol Engine Statistics:
+      Conns: attempted=1, accepted=0, established=1, closed=0, aborted=5
+      Segments: TX=7 (0 data bytes), RX=10 (5 data bytes)
+      Drops/Errors: bad_csum=1, bad_offset=1, out_of_order=0, duplicate=0
+      Flow/Loss: retransmissions=0, timeouts=0, zero_wnd_probes=0
+
+=======================================================
+  ELSEA OS – Sprint 6 Phase 7: Native Socket API       
+=======================================================
+[SOCKET64] Native Socket API initialized (Capacity: 32 sockets)
+[SOCKET-TEST] Starting Native Socket API In-Kernel Verification Suite...
+[SOCKET-TEST] Subtest 1 (TCP & UDP Socket Creation): PASS
+[SOCKET-TEST] Subtest 2 (Invalid Parameter Rejection): PASS
+[SOCKET-TEST] Subtest 3 (Table Exhaustion Bounded at 32): PASS
+[UDP] Bound endpoint on port 7777 (slot 2)
+[SOCKET-TEST] Subtest 4 (Address Binding & Port Conflict Detection): PASS
+[UDP] Bound endpoint on port 9999 (slot 2)
+[SOCKET-TEST] Subtest 5 (UDP Datagram Boundary Preservation): PASS
+[SOCKET-TEST] Subtest 6 (Non-Blocking Mode & EAGAIN): PASS
+[SOCKET-TEST] Subtest 7 (Socket Options SO_RCVTIMEO & SO_REUSEADDR): PASS
+[UDP] Bound endpoint on port 5555 (slot 2)
+[SOCKET-TEST] Subtest 8 (getsockname Verification): PASS
+[SOCKET-TEST] Subtest 9 (Socket Readiness & Poll): PASS
+[SOCKET-TEST] Subtest 10 (Process Isolation & Auto-Cleanup): PASS
+[SOCKET-TEST] ALL SOCKET SUBSYSTEM IN-KERNEL TESTS PASSED.
+[SOCKET64] Subsystem Statistics:
+           Created: 40 (TCP: 32, UDP: 8), Closed: 40
+           Ops: binds=3, connects=0, listens=0, accepts=0, sends=0, recvs=2
+
+=======================================================
+  ELSEA OS – Sprint 7 Phase 1: Native Device Manager   
+=======================================================
+[DEVMGR64] Native Unified Device Manager initialized.
+[DEVMGR64] Populating Device Registry from existing hardware subsystems...
+[DEVMGR64] Registered driver 'e1000' (v1.0.0, class Network)
+[DEVMGR64] Registered driver 'nvme' (v1.4.0, class Storage)
+[DEVMGR64] Registered driver 'ahci' (v1.3.0, class Storage)
+[DEVMGR64] Registered driver 'xhci' (v1.1.0, class SerialBus)
+[DEVMGR64] Registered driver 'usb_hid' (v1.1.0, class Input)
+[DEVMGR64] Registered driver 'gop_fb' (v2.0.0, class Display)
+[DEVMGR64] Registry populated: 10 devices, 3 resources, 6 drivers active
+[TEST-DEVMGR] Running Unified Device Manager Verification Suite...
+[TEST-DEVMGR 1] PASS: Device registered with unique ID #11
+[DEVMGR64] ERROR: Duplicate named device registration rejected ('test_dummy0')
+[TEST-DEVMGR 2] PASS: Duplicate device registration correctly rejected (-EEXIST)
+[TEST-DEVMGR 3] PASS: Standard lifecycle state transitions verified (DISCOVERED->ACTIVE)
+[DEVMGR64] ERROR: Invalid state transition for device #11 (ACTIVE -> DISCOVERED) rejected!
+[TEST-DEVMGR 4] PASS: Illegal state transition (ACTIVE -> DISCOVERED) rejected (-EINVAL)
+[TEST-DEVMGR 5] PASS: MMIO resource registered (ID #4, 0x0x00000000E8000000 len 0x0x0000000000010000)
+[DEVMGR64] ERROR: MMIO conflict! Range 0x0x00000000E8004000-0x0x00000000E800C000 overlaps with Res #4 (0x0x00000000E8000000-0x0x00000000E8010000)
+[TEST-DEVMGR 6] PASS: Overlapping MMIO resource correctly rejected (-EBUSY)
+[DEVMGR64] ERROR: MMIO arithmetic overflow / invalid length (base 0x0xFFFFFFFFFFFFF000, len 0x0x0000000000008000)
+[TEST-DEVMGR 7] PASS: Integer overflow in MMIO length rejected (-EINVAL)
+[DEVMGR64] ERROR: Double-release of resource #4 rejected!
+[TEST-DEVMGR 8] PASS: Resource cleanly released; double-release rejected (-EBUSY)
+[TEST-DEVMGR] In-Kernel Verification Suite Passed 8/8 Tests.
+
+ELSEA OS – Unified Hardware Device Inventory
+============================================
+4s 12s 10s 10s 18s 12s 8s
+--------------------------------------------------------------------------------
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+4d 12s 10s 10s 18s 12s 8s
+============================================
+
+
+=======================================================
+  ELSEA OS – Sprint 7 Phase 2: Native ACPI Power Mgmt  
+=======================================================
+[POWER64] Subsystem initialized. S5 Support: YES (PM1a=0xb004, TYPa=0, TYPb=0), Reset: YES (Method 3)
+[POWER64-TEST] Commencing Native Power Management Unit Tests...
+[POWER64-TEST 1] PASS: Rejected NULL pointer with -EFAULT (-14)
+[POWER64-TEST 2] PASS: Valid capabilities: S5=1, PM1a=0xb004, TYPa=0, ResetMethod=3
+[POWER64-TEST 3] PASS: Rejected NULL status pointer with -EFAULT (-14)
+[POWER64-TEST 4] PASS: Power status verified: State=IDLE, Action=NONE, Uptime=us
+[POWER64-TEST 5] PASS: Mutual exclusion and safety gate mechanisms verified.
+[POWER64-TEST] Completed All Native Power Management Tests: 5/5 PASSED.
+
+=======================================================
+  ELSEA OS – Sprint 4 Phase 4: Userspace & PID 1       
+=======================================================
+[SYSCALL64] Native x86-64 System Call subsystem initialized.
+[PIT64] Local APIC timer active; skipping legacy 8254 PIT initialization.
+[PS2_64] APIC active: interrupts routed through IOAPIC (PIC remains masked).
+[PS2_64] PS/2 Keyboard (IRQ 1) and Mouse (IRQ 12) initialized (1280x800).
+[PROC64] Process manager initialized. PID 0 (kernel_idle) active.
+[SCHED64] Preemptive Round-Robin Scheduler initialized (Quantum: 20 ms)
+
+=======================================================
+  ELSEA OS – Sprint 4 Phase 4.1: Security Test Suite  
+=======================================================
+[TEST 01] Validating ELF64 headers and malformed binary rejection...
+[TEST 01.1] PASS: Rejected corrupt ELF magic
+[TEST 01.2] PASS: Rejected 32-bit ELF binary
+[TEST 01.3] PASS: Rejected big-endian ELF
+[TEST 01.4] PASS: Rejected non-x86-64 machine type
+[TEST 01.5] PASS: Rejected oversized phnum table bounds
+[TEST 01] PASSED: ELF64 header validation
+[TEST 02] Validating ELF segment boundaries and overflow checks...
+[TEST 02.1] Baseline valid ELF fixture verified
+[TEST 02.2] PASS: Rejected p_filesz > p_memsz
+[TEST 02.3] PASS: Rejected segment exceeding file size
+[TEST 02.4] PASS: Rejected kernel address in user segment
+[TEST 02] PASSED: ELF segment overflow & address bounds
+[TEST 03] Testing W^X security enforcement and overlap detection...
+[TEST 03.1] PASS: W^X enforced: rejected writable+executable segment
+[TEST 03.2] PASS: Rejected PT_DYNAMIC segment
+[TEST 03.3] PASS: Rejected entry point outside executable segment
+[TEST 03] PASSED: W^X and segment integrity enforcement
+[TEST 04] Testing syscall buffer bounds, unmapped checks & copy helpers...
+[TEST 04.1] PASS: Rejected NULL pointer with -EFAULT (-14)
+[TEST 04.2] PASS: Rejected kernel pointer with -EFAULT (-14)
+[TEST 04.3] PASS: Rejected unmapped user pointer with -EFAULT (-14)
+[TEST 04.4] PASS: Rejected integer overflow pointer with -EFAULT (-14)
+[TEST 04.5] PASS: Rejected invalid FD with -EBADF (-9)
+[SYSCALL64] Unknown Syscall 9999 from PID 0!
+[TEST 04.6] PASS: Rejected invalid syscall with -ENOSYS (-38)
+[TEST 04] PASSED: System call buffer & parameter security
+[TEST 05] Testing Ring 3 fault trapping (#PF, #GP, #UD)...
+[TEST 05.1] Simulating user mode #UD (Invalid Opcode) trap...
+[TEST 05.1] PASS: User #UD vector configured with DPL 3 containment
+[TEST 05] PASSED: Ring 3 fault containment verified
+[TEST 06] Testing process creation and destruction resource cleanup...
+[TEST 06] Initial active processes: 1
+[TEST 06.1] Created isolated process PML4
+[TEST 06.2] Cleanly destroyed process PML4 and user pages
+[TEST 06.3] PASS: Process table count balanced, zero leak
+[TEST 06] PASSED: Process lifecycle and cleanup verified
+[TEST 07] Testing userspace VFS syscall operations...
+[TEST 07] PASSED: VFS persistent operations
+
+=======================================================
+       ALL SECURITY HARDENING TESTS PASSED!            
+=======================================================
+[INIT] Launching PID 1 from /sbin/init.elf...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'init' (PID 1) from '/sbin/init.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+[INIT] PID 1 successfully created! (Entry: 0x0x0000000000400000, Stack: 0x0x00007FFFF000FFF0)
+[SCHED64] Preemption ENABLED
+[INIT] Transitioning to Ring 3 (User Mode)...
+
+========================================================
+      ELSEA OS 1.0.4 (x86_64 UEFI) - System Init (PID 1) 
+========================================================
+[INIT64] Running as PID: 1, PPID: 0, Uptime: 10 ms
+[INIT64] Ring 3 User Mode execution successfully established!
+[INIT64] Written persistence marker to /var/userspace_marker.txt
+[INIT64] Verified marker stat: size=64 bytes, inode=10
+[INIT64] Launching Graphics Service Security Audit (/bin/test_gfx_sec64.elf)...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'test_gfx_sec64.elf' (PID 2) from '/bin/test_gfx_sec64.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+
+=======================================================
+  ELSEA OS x86-64 Graphics Service Security Test Suite
+=======================================================
+  [PASS] GFX-01: Valid display information request (code 0)
+  [PASS] GFX-02: GFX_INFO rejection of NULL buffer pointer (code -14)
+  [PASS] GFX-03: GFX_INFO rejection of kernel-space pointer (code -14)
+  [PASS] GFX-04: GFX_INFO rejection of low memory / null page pointer (code -14)
+  [PASS] GFX-05: GFX_INFO rejection of read-only code section target (code -14)
+  [PASS] GFX-06: Valid surface presentation to hardware framebuffer (code 0)
+  [PASS] GFX-07: GFX_PRESENT rejection of NULL request pointer (code -14)
+  [PASS] GFX-08: GFX_PRESENT rejection of NULL surface buffer (code -14)
+  [PASS] GFX-09: GFX_PRESENT rejection of kernel-space buffer address (code -14)
+  [PASS] GFX-10: Zero-sized surface safe no-op handling (code 0)
+  [PASS] GFX-11: GFX_PRESENT rejection of out-of-bounds start coordinates (code -22)
+  [PASS] GFX-12: GFX_PRESENT rejection of surface dimensions exceeding screen (code -22)
+  [PASS] GFX-13: GFX_PRESENT rejection of coordinate addition integer overflow (code -22)
+  [PASS] GFX-14: GFX_PRESENT rejection of stride pitch underflow (code -22)
+  [PASS] GFX-15: GFX_PRESENT rejection of unmapped userspace buffer address (code -14)
+  [PASS] GFX-16: Rapid repeated surface presentation stress (100 cycles) (code 0)
+  [PASS] GFX-17: Valid input event retrieval from kernel queue (code 1)
+  [PASS] GFX-18: SYS_GET_EVENT rejection of NULL event buffer (code -14)
+  [PASS] GFX-19: SYS_GET_EVENT rejection of kernel address buffer (code -14)
+
+=======================================================
+  GRAPHICS SECURITY SUMMARY: 19 / 19 TESTS PASSED
+=======================================================
+[PROC64] Process 'test_gfx_sec64.elf' (PID 2) exited with code 0
+[INIT64] Graphics Service Security Audit finished with exit code 0
+[INIT64] Launching User-Space Socket Verification (/bin/test_socket64.elf)...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'test_socket64.elf' (PID 3) from '/bin/test_socket64.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+=================================================
+  ELSEA OS User-Space Socket Verification Suite 
+=================================================
+  [PASS] socket() invalid address family fails
+  [PASS] socket() invalid socket type fails
+  [PASS] socket(AF_INET, SOCK_STREAM, IPPROTO_TCP) succeeds
+  [PASS] socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP) succeeds
+  [PASS] getsockopt(SO_TYPE) returns SOCK_STREAM
+  [PASS] setsockopt(SO_REUSEADDR) succeeds
+  [PASS] setsockopt(SO_RCVBUF) succeeds
+  [PASS] getsockopt(SO_RCVBUF) matches set value
+  [PASS] setsockopt(SO_RCVTIMEO) succeeds
+[UDP] Bound endpoint on port 7788 (slot 2)
+  [PASS] bind() UDP socket to port 7788 succeeds
+  [PASS] bind() port collision on UDP 7788 rejected
+  [PASS] getsockname() verifies bound port
+  [PASS] poll() on empty socket times out cleanly
+[UDP] Bound endpoint on port 49152 (slot 3)
+  [PASS] sendto() loopback datagram succeeds
+  [PASS] poll() detects POLLIN on received datagram
+  [PASS] recvfrom() receives exact datagram length
+  [PASS] recvfrom() payload matches transmitted bytes
+  [PASS] close() on already closed descriptor fails (-EBADF)
+  [PASS] send() on closed descriptor fails (-EBADF)
+-------------------------------------------------
+[TEST_SOCKET64] ALL USER-SPACE SOCKET TESTS PASSED
+=================================================
+[PROC64] Process 'test_socket64.elf' (PID 3) exited with code 0
+[INIT64] User-Space Socket Verification finished with exit code 0
+[INIT64] Launching Network Manager Verification (/bin/test_netmgr64.elf)...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'test_netmgr64.elf' (PID 4) from '/bin/test_netmgr64.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+
+========================================================
+   ELSEA OS Sprint 6 Phase 8: Network Manager Tests     
+========================================================
+[TEST-NETMGR] PASS: 1. Interface discovery (eth0 found)
+              Driver: Intel 82540EM (e1000), Interface: eth0
+[TEST-NETMGR] PASS: 2. MAC address and link status (UP)
+              MAC: 0x52:0x54:0x0:0x12:0x34:0x56, Speed: 1000 Mbps, Duplex: Full
+[TEST-NETMGR] PASS: 3. DHCP configuration display (IP: 10.0.2.15)
+              IP: 10.0.2.15, Mask: 255.255.255.0, GW: 10.0.2.2, DNS: 10.0.2.3
+[DNS] Configured DNS Servers: Primary 10.0.2.3, Secondary 8.8.8.8
+[NETIF] Applied static configuration on 'eth0': IP 10.0.2.42, Mask 255.255.255.0, GW 10.0.2.2
+[TEST-NETMGR] PASS: 4. Static IPv4 configuration apply
+[TEST-NETMGR] PASS: 4b. Verified static IP assigned
+[TEST-NETMGR] PASS: 5. Invalid IP rejection (127.0.0.1 on eth0 rejected with -EINVAL)
+[TEST-NETMGR] PASS: 6. Invalid gateway rejection (different subnet rejected with -EINVAL)
+[TEST-NETMGR] PASS: 7. Invalid DNS rejection (0.0.0.0 rejected with -EINVAL)
+[NETIF] Renewing DHCP lease on 'eth0'...
+[DHCP] Starting DHCP Discovery on 'eth0' (XID: 0x8x)...
+[E1000] Received valid Ethernet frame (Length: 590 bytes, EtherType: 0x0800)
+[DHCP] Received DHCPOFFER: IP 10.0.2.15, Srv 10.0.2.2, Mask 255.255.255.0, GW 10.0.2.2, Lease 86400 s
+[E1000] Received valid Ethernet frame (Length: 590 bytes, EtherType: 0x0800)
+[DHCP] Received DHCPACK: Assigned IP 10.0.2.15 (Lease: 86400 s)
+[DNS] Configured DNS Servers: Primary 10.0.2.3, Secondary 0.0.0.0
+[NETIF] Applied DHCP configuration to 'eth0':
+        IP: 10.0.2.15, Mask: 255.255.255.0, GW: 10.0.2.2
+        DNS: 10.0.2.3, Lease: 86400 sec
+[DHCP] Interface 'eth0' successfully configured via DHCP (BOUND state)
+[TEST-NETMGR] PASS: 8. DHCP renewal (lease successfully refreshed)
+[TEST-NETMGR] PASS: 8b. Re-verified DHCP restored IP 10.0.2.15
+[TEST-NETMGR] FAIL: 9. Atomic configuration save to /etc/elsea/network.conf (line 91)
+[TEST-NETMGR] FAIL: 10. Configuration restore from disk (line 96)
+[TEST-NETMGR] PASS: 11. Invalid configuration recovery (graceful fallback to DHCP)
+[E1000] Received valid Ethernet frame (Length: 103 bytes, EtherType: 0x0800)
+[TEST-NETMGR] PASS: 12. DNS diagnostics (lookup example.com succeeded)
+              example.com resolved to: 172.66.147.243 (RTT: 0 ms)
+
+ELSEA OS Ping Utility
+
+PING 10.0.2.2 (56 data bytes):
+
+[E1000] Received valid Ethernet frame (Length: 98 bytes, EtherType: 0x0800)
+[ICMP] Received Echo Reply from 10.0.2.2 (id=0x454c, seq=1)
+64 bytes from 10.0.2.2: icmp_seq=1 ttl=64 time=1 ms
+[E1000] Received valid Ethernet frame (Length: 98 bytes, EtherType: 0x0800)
+[ICMP] Received Echo Reply from 10.0.2.2 (id=0x454c, seq=2)
+64 bytes from 10.0.2.2: icmp_seq=2 ttl=64 time=1 ms
+[E1000] Received valid Ethernet frame (Length: 98 bytes, EtherType: 0x0800)
+[ICMP] Received Echo Reply from 10.0.2.2 (id=0x454c, seq=3)
+64 bytes from 10.0.2.2: icmp_seq=3 ttl=64 time=1 ms
+
+--- 10.0.2.2 ping statistics ---
+3 packets transmitted, 3 received, 0% packet loss
+rtt min/avg/max = 1/1/1 ms
+
+[TEST-NETMGR] PASS: 13. Gateway ping diagnostic (10.0.2.2 responded)
+              Ping: TX=3, RX=3, Loss=0%, Min=1 ms, Max=1 ms, Avg=1 ms
+[TEST-NETMGR] PASS: 14a. TCP diagnostic socket allocation
+[TEST-NETMGR] PASS: 14. TCP diagnostics (endpoint creation, configuration and teardown)
+[TEST-NETMGR] PASS: 15a. UDP diagnostic socket allocation
+[UDP] Bound endpoint on port 9999 (slot 2)
+[UDP] Bound endpoint on port 49153 (slot 3)
+[TEST-NETMGR] PASS: 15b. UDP diagnostic datagram transmission
+[TEST-NETMGR] PASS: 15. UDP diagnostics (send/recv loopback echo)
+[TCP] Listening on port 8088 (slot 2, backlog 2)
+[TEST-NETMGR] PASS: 16. Connection monitor query (active sockets enumerated)
+              Found socket: ID 0, PID 4, Proto TCP, LocalPort 8088, State 3
+[TEST-NETMGR] PASS: 16b. Listening TCP socket identified in table
+[TEST-NETMGR] PASS: 17. Socket process ownership verified
+[TEST-NETMGR] PASS: 18. Unauthorized configuration rejection (UID 1001 rejected with -EPERM)
+[TEST-NETMGR] PASS: 19. Link-loss handling (link state monitoring verified)
+[TEST-NETMGR] PASS: 20. Resource cleanup (all diagnostic descriptors cleanly reclaimed)
+[TEST-NETMGR] PASS: 21. UI refresh bounded execution
+[TEST-NETMGR] PASS: 22. UI error handling (invalid dotted decimal rejected cleanly)
+--------------------------------------------------------
+[USER-NETMGR] Test Results: 26 Passed, 2 Failed (Total 28)
+[USER-NETMGR] === SOME TESTS FAILED ===
+[PROC64] Process 'test_netmgr64.elf' (PID 4) exited with code 1
+[INIT64] Network Manager Verification finished with exit code 1
+[INIT64] Launching Network Security Verification (/bin/test_security64.elf)...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'test_security64.elf' (PID 5) from '/bin/test_security64.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+
+========================================================
+  ELSEA OS Sprint 6 Phase 9: Security Verification Suite 
+========================================================
+[TEST-SEC] PASS: 1. Process running with root credentials (UID 0)
+[TEST-SEC] PASS: 2. sys_close(-1) rejected with -EBADF
+[TEST-SEC] PASS: 2b. sys_close(0) (stdin) protected from socket close
+[TEST-SEC] PASS: 2c. Out-of-bounds fd 32 rejected with -EBADF
+[TEST-SEC] PASS: 3. Valid TCP stream socket allocation
+[TEST-SEC] PASS: 3b. Valid UDP datagram socket allocation
+[TEST-SEC] PASS: 4. sys_close(sfd1) succeeds
+[TEST-SEC] PASS: 4b. Double close on sfd1 rejected with -EBADF
+[TEST-SEC] PASS: 4c. sys_send on closed descriptor rejected with -EBADF
+[TEST-SEC] PASS: 4d. sys_recv on closed descriptor rejected with -EBADF
+[TEST-SEC] PASS: 5. Allocated test socket for pointer validation
+[TEST-SEC] PASS: 5b. sys_bind with NULL pointer rejected with -EFAULT
+[TEST-SEC] PASS: 5c. sys_connect with NULL pointer rejected with -EFAULT
+[TEST-SEC] PASS: 5d. sys_send with NULL buffer rejected with -EFAULT
+[TEST-SEC] PASS: 5e. sys_recv with NULL buffer rejected with -EFAULT
+[TEST-SEC] PASS: 5f. sys_bind with kernel pointer rejected with -EFAULT
+[TEST-SEC] PASS: 5g. sys_connect with kernel pointer rejected with -EFAULT
+[TEST-SEC] PASS: 5h. sys_send with kernel pointer rejected with -EFAULT
+[TEST-SEC] PASS: 5i. sys_recv with kernel pointer rejected with -EFAULT
+[TEST-SEC] PASS: 5j. sys_send with null-page pointer rejected with -EFAULT
+[TEST-SEC] PASS: 6. sys_send with negative count (-1) rejected with -EINVAL
+[TEST-SEC] PASS: 6b. sys_recv with negative count (-100) rejected with -EINVAL
+[TEST-SEC] PASS: 6c. sys_send with oversized buffer (512MB) rejected with -EINVAL
+[TEST-SEC] PASS: 7. Allocated sockets up to table capacity
+[TEST-SEC] PASS: 7b. Socket table overflow rejected with -EMFILE
+[TEST-SEC] PASS: 7c. Complete descriptor reclamation confirmed
+[TEST-SEC] PASS: 8. Connection enumeration syscall SYS_NET_CONNS verified
+[TEST-SEC] PASS: 9. SYS_NET_INFO rejection of kernel pointer (-EFAULT)
+[TEST-SEC] PASS: 9b. SYS_NET_INFO succeeds with valid user buffer
+[TEST-SEC] PASS: 9c. Verified interface link is UP
+
+ELSEA OS Ping Utility
+
+PING 10.0.2.2 (56 data bytes):
+
+[E1000] Received valid Ethernet frame (Length: 98 bytes, EtherType: 0x0800)
+[ICMP] Received Echo Reply from 10.0.2.2 (id=0x454c, seq=1)
+64 bytes from 10.0.2.2: icmp_seq=1 ttl=64 time=1 ms
+[E1000] Received valid Ethernet frame (Length: 98 bytes, EtherType: 0x0800)
+[ICMP] Received Echo Reply from 10.0.2.2 (id=0x454c, seq=2)
+64 bytes from 10.0.2.2: icmp_seq=2 ttl=64 time=1 ms
+
+--- 10.0.2.2 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss
+rtt min/avg/max = 1/1/1 ms
+
+[TEST-SEC] PASS: 10. In-kernel ping diagnostic verified
+[TEST-SEC] PASS: 10b. In-kernel DNS lookup diagnostic verified
+[TEST-SEC] Testing privilege boundary enforcement...
+[TEST-SEC] PASS: 11. Successfully dropped privileges to UID 1001
+[TEST-SEC] PASS: 11b. Verified current process UID is 1001
+[TEST-SEC] PASS: 11c. Unauthorized SYS_NET_CONFIG rejected with -EPERM
+[TEST-SEC] PASS: 11d. Unauthorized SYS_NET_DHCP_RENEW rejected with -EPERM
+[TEST-SEC] PASS: 11e. Unauthorized privilege escalation back to UID 0 rejected with -1
+
+========================================================
+   ALL 11 SECURITY VERIFICATION SUBTESTS PASSED (100%)   
+========================================================
+[PROC64] Process 'test_security64.elf' (PID 5) exited with code 0
+[INIT64] Network Security Verification finished with exit code 0
+[INIT64] Launching End-to-End Network Verification (/bin/test_e2e_net64.elf)...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'test_e2e_net64.elf' (PID 6) from '/bin/test_e2e_net64.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+
+========================================================
+  ELSEA OS Sprint 6 Phase 10: End-to-End Net Verification 
+========================================================
+[TEST-E2E] PASS: 1. Interface eth0 operational with link UP
+[TEST-E2E] PASS: 1b. Verified DHCP configuration active
+[TEST-E2E] Interface eth0: IP=10.0.2.15 GW=10.0.2.2 DNS=10.0.2.3
+[TEST-E2E] PASS: 1c. DHCP followed by DNS lookup (example.com resolved)
+[TEST-E2E] Resolved example.com -> 172.66.147.243 (RTT 0 ms)
+[TEST-E2E] PASS: 2. TCP client socket allocation
+[E1000] Received valid Ethernet frame (Length: 60 bytes, EtherType: 0x0800)
+[TEST-E2E] FAIL: 2b. TCP connect to host echo server (10.0.2.2:8088) succeeded (line 47)
+[PROC64] Process 'test_e2e_net64.elf' (PID 6) exited with code 1
+[INIT64] End-to-End Network Verification finished with exit code 1
+[INIT64] Launching Device Manager Verification (/bin/test_devmgr64.elf)...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'test_devmgr64.elf' (PID 7) from '/bin/test_devmgr64.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+================================================================================
+          ELSEA OS Sprint 7 Phase 1 Device Manager Ring 3 Test Suite            
+================================================================================
+[TEST-1] PASS: sys_dev_get_count() returned 10 active devices
+[TEST-2] PASS: Root device #1 retrieved successfully ('root0', System)
+[PASS] sys_dev_get_info() with out-of-bounds / zero ID correctly rejected with -ENODEV
+[PASS] sys_dev_get_info() with NULL or kernel-space pointer rejected with -EFAULT
+[TEST-5] PASS: Device #4 ('gop_fb0') resource #0 retrieved (Res ID #1, Base 0x0xfd000000)
+[PASS] Device resource lookup verified across populated devices
+[PASS] sys_dev_get_resrc() with out-of-bounds index rejected with -EINVAL
+[PASS] Non-root UID 1001 rejected with -EPERM on sys_dev_control()
+[PASS] Comprehensive platform device classes present (CPU, PCI, Network, Storage, Display)
+================================================================================
+ALL RING 3 DEVICE MANAGER TESTS PASSED! (0 failures)
+[PROC64] Process 'test_devmgr64.elf' (PID 7) exited with code 0
+[INIT64] Device Manager Verification finished with exit code 0
+[INIT64] Launching Power Management Verification (/bin/test_power64.elf)...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'test_power64.elf' (PID 8) from '/bin/test_power64.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+=======================================================
+  ELSEA OS Sprint 7 Phase 2: Ring 3 Power Subsystem Test
+=======================================================
+[TEST-POWER 1] PASS: sys_power_get_caps(NULL) returned -EFAULT (-14)
+[TEST-POWER 2] PASS: Valid capabilities: S5=1, PM1a=0x0xb004, TYPa=0, ResetMethod=3
+[TEST-POWER 3] PASS: sys_power_status(NULL) returned -EFAULT (-14)
+[TEST-POWER 4] PASS: Power Status verified: State=IDLE, Action=NONE, Uptime=us
+[TEST-POWER 5] PASS: Non-root shutdown rejected with -EPERM (-1)
+[TEST-POWER 6] PASS: Non-root reboot rejected with -EPERM (-1)
+-------------------------------------------------------
+[TEST-POWER64] ALL TESTS PASSED (6/6)
+=======================================================
+[PROC64] Process 'test_power64.elf' (PID 8) exited with code 0
+[INIT64] Power Management Verification finished with exit code 0
+[INIT64] Launching Diagnostic Shell (/bin/sh64.elf)...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'sh64.elf' (PID 9) from '/bin/sh64.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+
+========================================================
+      ELSEA OS Diagnostic Shell (x86_64 Userspace)      
+========================================================
+Running shell as PID 9 (Parent: PID 1)
+Type 'help' for available commands.
+
+[SHELL64] Executing automated diagnostic sequence of all 13 builtins...
+elsea-x86_64:/# help
+ELSEA OS Diagnostic Shell Builtin Commands:
+  help            - Display this help message
+  clear           - Clear the console screen
+  echo [text]     - Print text to stdout
+  pwd             - Print working directory
+  ls [path]       - List directory contents
+  cat <file>      - Display file contents
+  mkdir <dir>     - Create a directory
+  touch <file>    - Create an empty file
+  rm <file>       - Remove a file
+  ps              - List active processes
+  uname           - Print system identification
+  uptime          - Print system uptime
+  tcpclient       - Connect to remote TCP host/port
+  tcpserver       - Listen on TCP port
+  udpclient       - Send UDP datagram to remote host
+  udpserver       - Listen for UDP datagrams
+  netmgr          - Network Manager dashboard & diagnostics
+  hwinfo          - Display unified hardware device tree & resources
+  power           - Query ACPI power capabilities and status
+  reboot          - Gracefully reboot the system
+  shutdown        - Gracefully power off the system
+  test_socket     - Run user-space socket verification
+  exit            - Terminate shell
+elsea-x86_64:/# echo Hello ELSEA OS Hardened Userspace!
+Hello ELSEA OS Hardened Userspace!
+elsea-x86_64:/# uname
+ELSEA OS 1.0.4-x86_64-uefi (Sprint 4 Phase 4.1 Hardened)
+elsea-x86_64:/# uptime
+System uptime: 1050 ms
+elsea-x86_64:/# pwd
+/
+elsea-x86_64:/# ls /
+Directory listing for '/':
+  [FILE] . (0 bytes)
+  [FILE] .. (0 bytes)
+  [FILE] lost+found (0 bytes)
+  [FILE] bin (0 bytes)
+  [FILE] sbin (0 bytes)
+  [FILE] etc (0 bytes)
+  [FILE] boot (0 bytes)
+  [FILE] var (0 bytes)
+  [FILE] home (0 bytes)
+  [FILE] tmp (0 bytes)
+  [FILE] dev (0 bytes)
+  [FILE] proc (0 bytes)
+  [FILE] sys (0 bytes)
+  [FILE] usr (0 bytes)
+  [FILE] root (0 bytes)
+Total entries: 15
+elsea-x86_64:/# mkdir /tmp/shelldir
+elsea-x86_64:/# touch /tmp/shelldir/test.txt
+elsea-x86_64:/# cat /tmp/shelldir/test.txt
+cat: cannot open '/tmp/shelldir/test.txt' (error -2)
+elsea-x86_64:/# rm /tmp/shelldir/test.txt
+elsea-x86_64:/# ps
+  PID  PPID  STATE       CPU_TICKS  NAME
+--------------------------------------------
+  0     0     READY      68          kernel_idle
+  1     0     BLOCKED      8          init
+  9     1     RUNNING      9          sh64.elf
+elsea-x86_64:/# clear
+[clear: console scrollback preserved for audit verification]
+elsea-x86_64:/# test_socket
+[SHELL64] Running user-space socket subsystem verification...
+[SHELL64] User-space socket tests: PASS
+elsea-x86_64:/# netmgr
+[SHELL64] Running Network Manager diagnostic query...
+[SHELL64] Interface: eth0 (Intel 82540EM (e1000)), MAC: 0x52:0x54:0x0:0x12:0x34:0x56, Link: UP
+[SHELL64] IP: 10.0.2.15, Mask: 255.255.255.0, GW: 10.0.2.2, DNS: 10.0.2.3
+[SHELL64] Network Manager status query: PASS
+elsea-x86_64:/# hwinfo
+[SHELL64] Running Hardware Info query...
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'hwinfo.elf' (PID 10) from '/bin/hwinfo.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+================================================================================
+              ELSEA OS Native Hardware Information Utility (hwinfo)             
+================================================================================
+[HWINFO] Total Registered Hardware Nodes: 10
+
+ID   Bus       Class        State               Driver       Hardware Description
+--------------------------------------------------------------------------------
+1 ROOT      System       ACTIVE              system_core  System Core Root Bus
+2 ACPI      System       ACTIVE              acpi64       ACPI 2.0+ Root Subsystem
+3 PLATFORM  Processor    ACTIVE              cpu_core     Bootstrap Processor (BSP Core 0)
+4 PLATFORM  Display      ACTIVE              gop_fb       UEFI Graphics Output Protocol Framebuffer
+       * Res #1 [MMIO]: 0x0xfd000000 len 0x0x3e8000 (GOP Linear VRAM)
+5 PCI       Bridge       IDENTIFIED          UNBOUND      PCI Host / PCI-to-PCI Bridge
+     PCI Loc: 0x0:0x0.0x0 | Vendor: 8086 Device: 1237 | Operational: NO
+6 PCI       Bridge       IDENTIFIED          UNBOUND      PCI Host / PCI-to-PCI Bridge
+     PCI Loc: 0x0:0x1.0x0 | Vendor: 8086 Device: 7000 | Operational: NO
+7 PCI       Storage      IDENTIFIED          UNBOUND      Generic PCI Peripheral Device
+     PCI Loc: 0x0:0x1.0x1 | Vendor: 8086 Device: 7010 | Operational: NO
+8 PCI       Bridge       RESOURCES_ASSIGNED  UNBOUND      PCI Host / PCI-to-PCI Bridge
+     PCI Loc: 0x0:0x1.0x3 | Vendor: 8086 Device: 7113 | Operational: NO
+       * Res #2 [IRQ]: Vector 10 (GSI 1)
+9 PCI       Display      ACTIVE              gop_fb       PCI VGA / Display Controller
+     PCI Loc: 0x0:0x2.0x0 | Vendor: 1234 Device: 1111 | Operational: YES
+10 PCI       Network      ACTIVE              e1000        Intel 82540EM Gigabit Ethernet NIC
+     PCI Loc: 0x0:0x3.0x0 | Vendor: 8086 Device: 100E | Operational: YES
+       * Res #3 [IRQ]: Vector 11 (GSI 1)
+--------------------------------------------------------------------------------
+[HWINFO SUMMARY] Total: 10 | Active: 6 | Unbound: 4 | PCI Peripherals: 6
+================================================================================
+[PROC64] Process 'hwinfo.elf' (PID 10) exited with code 0
+[SHELL64] hwinfo completed with exit code 0
+elsea-x86_64:/# power
+[SHELL64] Querying ACPI Power Management subsystem...
+[SHELL64] Power Caps: S5=1, PM1a=0x0xb004, TYPa=0, TYPb=0, ResetMethod=3
+[SHELL64] Power Status: State=0, Action=0, Uptime=us
+[SHELL64] Power query: PASS
+[SHELL64] Diagnostic sequence of 17/17 commands PASSED.
+elsea-x86_64:/# exit
+
+[SHELL64] Shell session completed successfully.
+[PROC64] Process 'sh64.elf' (PID 9) exited with code 0
+[INIT64] Diagnostic Shell finished with exit code 0
+[INIT64] Automated test trigger: SHUTDOWN (/bin/test_shutdown.elf)
+[ELF64] Loaded binary: Entry=0x0x0000000000400000, StackTop=0x0x00007FFFF000FFF0
+[PROC64] Created User Process 'test_shutdown.elf' (PID 11) from '/bin/test_shutdown.elf' (RIP 0x0x0000000000400000, RSP 0x0x00007FFFF000FFF0)
+[POWER-ACTION] Executing system shutdown via sys_power_shutdown()...
+[POWER64] Commencing graceful system quiesce (SHUTDOWN)...
+[POWER64] [1/4] Flushing block device buffers and persistent storage...
+[POWER64] [2/4] Quiescing network sockets and protocol endpoints...
+[POWER64] [3/4] Quiescing registered hardware device drivers...
+[POWER64] [4/4] Final cache writeback and memory synchronization (WBINVD)...
+[POWER64] Triggering ACPI S5 shutdown (PM1a 0xb004 = 0x2000)...
+[POWER64] Tri

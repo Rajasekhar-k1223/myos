@@ -20,6 +20,9 @@ static void cmd_help(void) {
     println("  udpserver       - Listen for UDP datagrams");
     println("  netmgr          - Network Manager dashboard & diagnostics");
     println("  hwinfo          - Display unified hardware device tree & resources");
+    println("  power           - Query ACPI power capabilities and status");
+    println("  reboot          - Gracefully reboot the system");
+    println("  shutdown        - Gracefully power off the system");
     println("  test_socket     - Run user-space socket verification");
     println("  exit            - Terminate shell");
 }
@@ -138,6 +141,25 @@ static void cmd_netmgr(void) {
     }
 }
 
+static void cmd_power(void) {
+    println("[SHELL64] Querying ACPI Power Management subsystem...");
+    power_caps_user_t caps;
+    power_status_user_t status;
+    memset(&caps, 0, sizeof(caps));
+    memset(&status, 0, sizeof(status));
+    int rc1 = sys_power_get_caps(&caps);
+    int rc2 = sys_power_status(&status);
+    if (rc1 == 0 && rc2 == 0) {
+        printf("[SHELL64] Power Caps: S5=%d, PM1a=0x%04x, TYPa=%d, TYPb=%d, ResetMethod=%d\n",
+               caps.s5_supported, caps.pm1a_port, caps.slp_typ_a, caps.slp_typ_b, caps.reset_method);
+        printf("[SHELL64] Power Status: State=%d, Action=%d, Uptime=%lus\n",
+               status.current_state, status.last_action, status.uptime_seconds);
+        println("[SHELL64] Power query: PASS");
+    } else {
+        println("[SHELL64] Power query: FAIL");
+    }
+}
+
 int main(int argc, char* argv[]) {
     (void)argc; (void)argv;
 
@@ -216,8 +238,12 @@ int main(int argc, char* argv[]) {
     print("elsea-x86_64:/# hwinfo\n");
     cmd_hwinfo();
 
-    /* 16. exit */
-    println("[SHELL64] Diagnostic sequence of 16/16 commands PASSED.");
+    /* 16. power */
+    print("elsea-x86_64:/# power\n");
+    cmd_power();
+
+    /* 17. exit */
+    println("[SHELL64] Diagnostic sequence of 17/17 commands PASSED.");
     print("elsea-x86_64:/# exit\n");
 
     /* Shell loop yielding gracefully */

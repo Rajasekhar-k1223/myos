@@ -778,4 +778,25 @@ const char* dev_state_name(uint32_t state) {
     }
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+   SPRINT 7 PHASE 2: POWER MANAGEMENT SYSCALL WRAPPERS
+   ────────────────────────────────────────────────────────────────────────── */
+
+int sys_power_shutdown(void) {
+    return (int)syscall0(SYS_POWER_SHUTDOWN);
+}
+
+int sys_power_reboot(void) {
+    return (int)syscall0(SYS_POWER_REBOOT);
+}
+
+int sys_power_get_caps(power_caps_user_t* caps) {
+    return (int)syscall1(SYS_POWER_GET_CAPS, (uint64_t)caps);
+}
+
+int sys_power_status(power_status_user_t* status) {
+    return (int)syscall1(SYS_POWER_STATUS, (uint64_t)status);
+}
+
+
 

@@ -64,10 +64,17 @@
 #define SYS_DEV_GET_RESRC 49
 #define SYS_DEV_CONTROL   50
 
+/* Power Management Syscalls (Sprint 7 Phase 2) */
+#define SYS_POWER_SHUTDOWN  51
+#define SYS_POWER_REBOOT    52
+#define SYS_POWER_GET_CAPS  53
+#define SYS_POWER_STATUS    54
+
 #include "../drivers/gfx64.h"
 #include "../drivers/ps2_64.h"
 #include "../input/input64.h"
 #include "../devmgr/devmgr64.h"
+#include "../power/power64.h"
 
 /* Stat structure shared with userspace */
 typedef struct {

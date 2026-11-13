@@ -1,0 +1,289 @@
+{
+  "sprint": "Sprint 7",
+  "phase": "Phase 2: Native ACPI Power Management",
+  "timestamp": "2026-11-13 15:10:51 UTC",
+  "total_tests": 39,
+  "passed_tests": 39,
+  "failed_tests": 0,
+  "pass_rate_pct": 100.0,
+  "screenshot": "reports/sprint7-phase2/evidence/uefi_desktop_sprint7_p2.png",
+  "artifact_screenshot": "/home/ubuntu/.gemini/antigravity/brain/d027ff1d-65a5-47cb-a77f-31211c76b5d9/uefi_desktop_sprint7_p2.png",
+  "serial_normal_log": "reports/sprint7-phase2/evidence/serial_sprint7_p2.log",
+  "serial_shutdown_log": "reports/sprint7-phase2/evidence/serial_shutdown.log",
+  "serial_reboot_log": "reports/sprint7-phase2/evidence/serial_reboot.log",
+  "tests": [
+    {
+      "id": "PWR-BUILD-01",
+      "category": "Build",
+      "name": "System Build & Packaging Integrity",
+      "passed": true,
+      "details": "uefi_disk.img built cleanly with power64 subsystem and user binaries"
+    },
+    {
+      "id": "PWR-ACPI-RSDP-01",
+      "category": "ACPI",
+      "name": "ACPI RSDP Discovery & XSDT Validation",
+      "passed": true,
+      "details": "RSDP discovered and 64-bit XSDT validated"
+    },
+    {
+      "id": "PWR-ACPI-FADT-01",
+      "category": "ACPI",
+      "name": "ACPI FADT & GAS Register Space Parsing",
+      "passed": true,
+      "details": "FADT validated with System I/O GAS PM1a control block"
+    },
+    {
+      "id": "PWR-ACPI-DSDT-01",
+      "category": "ACPI",
+      "name": "ACPI DSDT Physical Address & Checksum Verification",
+      "passed": true,
+      "details": "DSDT table resolved from physical address with valid checksum"
+    },
+    {
+      "id": "PWR-ACPI-S5-01",
+      "category": "ACPI",
+      "name": "DSDT _S5 AML Package Decoding",
+      "passed": true,
+      "details": "Targeted AML parser resolved _S5 sleep types: TYPa=0, TYPb=0"
+    },
+    {
+      "id": "PWR-ACPI-PM1-01",
+      "category": "ACPI",
+      "name": "PM1a Control Block Register Resolution",
+      "passed": true,
+      "details": "PM1a control block resolved to I/O port 0xB004"
+    },
+    {
+      "id": "PWR-RESET-DESC-01",
+      "category": "Reset",
+      "name": "Reset Register & Controlled Fallback Detection",
+      "passed": true,
+      "details": "Standard chipset reset fallback (Method 3: PCI port 0xCF9) verified"
+    },
+    {
+      "id": "PWR-KRN-TEST-01",
+      "category": "Kernel Unit",
+      "name": "power64_get_capabilities NULL Pointer Check",
+      "passed": true,
+      "details": "Kernel safely rejected NULL pointer with -EFAULT (-14)"
+    },
+    {
+      "id": "PWR-KRN-TEST-02",
+      "category": "Kernel Unit",
+      "name": "power64_get_capabilities Valid Retrieval",
+      "passed": true,
+      "details": "Capabilities retrieved: S5=1, PM1a=0xB004, TYPa=0, ResetMethod=3"
+    },
+    {
+      "id": "PWR-KRN-TEST-03",
+      "category": "Kernel Unit",
+      "name": "power64_get_status NULL Pointer Check",
+      "passed": true,
+      "details": "Kernel safely rejected NULL status pointer with -EFAULT (-14)"
+    },
+    {
+      "id": "PWR-KRN-TEST-04",
+      "category": "Kernel Unit",
+      "name": "power64_get_status Valid Retrieval",
+      "passed": true,
+      "details": "Power status verified in state IDLE with action NONE"
+    },
+    {
+      "id": "PWR-KRN-TEST-05",
+      "category": "Kernel Unit",
+      "name": "Mutual Exclusion State Machine Gate",
+      "passed": true,
+      "details": "Mutual exclusion state gate validated against concurrent transitions"
+    },
+    {
+      "id": "PWR-SYS-SHUTDOWN-01",
+      "category": "Syscall ABI",
+      "name": "Syscall SYS_POWER_SHUTDOWN (51) Registration",
+      "passed": true,
+      "details": "Syscall 51 registered and integrated into syscall dispatcher"
+    },
+    {
+      "id": "PWR-SYS-REBOOT-01",
+      "category": "Syscall ABI",
+      "name": "Syscall SYS_POWER_REBOOT (52) Registration",
+      "passed": true,
+      "details": "Syscall 52 registered and integrated into syscall dispatcher"
+    },
+    {
+      "id": "PWR-SYS-CAPS-01",
+      "category": "Syscall ABI",
+      "name": "Syscall SYS_POWER_GET_CAPS (53) Registration",
+      "passed": true,
+      "details": "Syscall 53 registered with user pointer boundary checks"
+    },
+    {
+      "id": "PWR-SYS-STATUS-01",
+      "category": "Syscall ABI",
+      "name": "Syscall SYS_POWER_STATUS (54) Registration",
+      "passed": true,
+      "details": "Syscall 54 registered with telemetry structure copyout"
+    },
+    {
+      "id": "PWR-RING3-T1-01",
+      "category": "Ring 3 ABI",
+      "name": "User-Space Caps NULL Pointer Rejection",
+      "passed": true,
+      "details": "Ring 3 syscall rejected NULL buffer with -EFAULT (-14)"
+    },
+    {
+      "id": "PWR-RING3-T2-01",
+      "category": "Ring 3 ABI",
+      "name": "User-Space Capabilities Retrieval",
+      "passed": true,
+      "details": "Ring 3 successfully retrieved power capabilities"
+    },
+    {
+      "id": "PWR-RING3-T3-01",
+      "category": "Ring 3 ABI",
+      "name": "User-Space Status NULL Pointer Rejection",
+      "passed": true,
+      "details": "Ring 3 syscall rejected NULL status pointer with -EFAULT (-14)"
+    },
+    {
+      "id": "PWR-RING3-T4-01",
+      "category": "Ring 3 ABI",
+      "name": "User-Space Power Status Retrieval",
+      "passed": true,
+      "details": "Ring 3 successfully retrieved power status"
+    },
+    {
+      "id": "PWR-PRIV-SD-01",
+      "category": "Security",
+      "name": "Non-Root Shutdown Privilege Enforcement",
+      "passed": true,
+      "details": "Unprivileged UID 1000 call to sys_power_shutdown() rejected with -EPERM (-1)"
+    },
+    {
+      "id": "PWR-PRIV-RB-01",
+      "category": "Security",
+      "name": "Non-Root Reboot Privilege Enforcement",
+      "passed": true,
+      "details": "Unprivileged UID 1000 call to sys_power_reboot() rejected with -EPERM (-1)"
+    },
+    {
+      "id": "PWR-RING3-ALL-01",
+      "category": "Ring 3 Suite",
+      "name": "Ring 3 Automated Test Suite Execution",
+      "passed": true,
+      "details": "Complete Ring 3 power test suite executed with 6/6 tests passing"
+    },
+    {
+      "id": "PWR-SHELL-CMD-01",
+      "category": "Shell",
+      "name": "Interactive Shell 'power' Builtin Command",
+      "passed": true,
+      "details": "Diagnostic shell executed 'power' command and reported system capabilities"
+    },
+    {
+      "id": "PWR-SHELL-ALL-01",
+      "category": "Shell",
+      "name": "Shell Automated Verification Sequence",
+      "passed": true,
+      "details": "All 17 shell commands executed cleanly without failure"
+    },
+    {
+      "id": "PWR-QUIESCE-FS-01",
+      "category": "Quiesce",
+      "name": "Graceful Quiesce Stage 1: Block Device Flush",
+      "passed": true,
+      "details": "Block device buffers flushed and filesystem writeback executed"
+    },
+    {
+      "id": "PWR-QUIESCE-NET-01",
+      "category": "Quiesce",
+      "name": "Graceful Quiesce Stage 2: Network Quiesce",
+      "passed": true,
+      "details": "Network sockets and protocol connections closed gracefully"
+    },
+    {
+      "id": "PWR-QUIESCE-DEV-01",
+      "category": "Quiesce",
+      "name": "Graceful Quiesce Stage 3: Driver Detach",
+      "passed": true,
+      "details": "Registered hardware devices detached and transitioned to DEV_STATE_STOPPED"
+    },
+    {
+      "id": "PWR-QUIESCE-CPU-01",
+      "category": "Quiesce",
+      "name": "Graceful Quiesce Stage 4: Cache WBINVD",
+      "passed": true,
+      "details": "CPU cache writeback and memory barrier (wbinvd) executed"
+    },
+    {
+      "id": "PWR-LIVE-S5-01",
+      "category": "Live Execution",
+      "name": "Live ACPI S5 Shutdown Execution in QEMU",
+      "passed": true,
+      "details": "QEMU executed ACPI S5 shutdown and terminated with exit code 0"
+    },
+    {
+      "id": "PWR-LIVE-RB-01",
+      "category": "Live Execution",
+      "name": "Live System Reset & Reboot Execution in QEMU",
+      "passed": true,
+      "details": "PCI port 0xCF9 reset triggered cold reboot; OS cycled back to operational state"
+    },
+    {
+      "id": "PWR-FS-PERSIST-01",
+      "category": "Filesystem",
+      "name": "EXT2 Filesystem Integrity Post-Shutdown",
+      "passed": true,
+      "details": "fsck.ext2 reported clean filesystem with 0 errors after shutdown and reboot cycles"
+    },
+    {
+      "id": "PWR-MARKER-01",
+      "category": "Persistence",
+      "name": "Userspace Persistence Marker Verification",
+      "passed": true,
+      "details": "/var/userspace_marker.txt verified intact on persistent EXT2 root"
+    },
+    {
+      "id": "PWR-GUI-DESKTOP-01",
+      "category": "GUI Desktop",
+      "name": "Graphical Desktop & Window Manager Integration",
+      "passed": true,
+      "details": "Desktop initialized with Top Bar Power button, Dock icon, and 7 applications"
+    },
+    {
+      "id": "PWR-GUI-DIALOG-01",
+      "category": "GUI Desktop",
+      "name": "Power Management Modal Confirmation Dialog",
+      "passed": true,
+      "details": "Power Confirmation Dialog rendered with Shut Down, Restart, and Cancel controls"
+    },
+    {
+      "id": "PWR-GUI-SHOT-01",
+      "category": "Evidence",
+      "name": "Desktop Screenshot Artifact Generation",
+      "passed": true,
+      "details": "Desktop screenshot generated and saved to /home/ubuntu/.gemini/antigravity/brain/d027ff1d-65a5-47cb-a77f-31211c76b5d9/uefi_desktop_sprint7_p2.png"
+    },
+    {
+      "id": "PWR-REG-S6-NET-01",
+      "category": "Regression",
+      "name": "Sprint 6 Full Networking Stack Regression",
+      "passed": true,
+      "details": "Intel e1000, DHCP, DNS, TCP engine, socket API, and NetMgr operational"
+    },
+    {
+      "id": "PWR-REG-S7-DEVMGR-01",
+      "category": "Regression",
+      "name": "Sprint 7 Phase 1 Device Manager Regression",
+      "passed": true,
+      "details": "devmgr64 unified device tree and hwinfo utility functioning without regression"
+    },
+    {
+      "id": "PWR-REG-BIOS-01",
+      "category": "Regression",
+      "name": "Legacy BIOS i386 Dual-Boot Architecture Preservation",
+      "passed": true,
+      "details": "Separate BIOS i386 bootloader, kernel, and frozen baseline 1c8ab53 preserved intact"
+    }
+  ]
+}

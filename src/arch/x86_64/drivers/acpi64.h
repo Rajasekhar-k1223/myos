@@ -95,9 +95,18 @@ typedef struct {
     uint8_t    acpi_disable;
     uint32_t   pm1a_cnt_blk;
     uint32_t   pm1b_cnt_blk;
+    uint32_t   flags;
+    uint8_t    pm1_cnt_len;
     acpi_gas_t reset_reg;
     uint8_t    reset_value;
     bool       reset_supported;
+    uint64_t   dsdt_phys;
+    acpi_gas_t x_pm1a_cnt_blk;
+    acpi_gas_t x_pm1b_cnt_blk;
+    uint8_t    s5_slp_typ_a;
+    uint8_t    s5_slp_typ_b;
+    bool       s5_supported;
+    bool       dsdt_valid;
 } acpi64_fadt_info_t;
 
 /* Parsed HPET Summary */
@@ -132,11 +141,13 @@ typedef struct {
     bool rsdt_valid;
     bool madt_valid;
     bool fadt_valid;
+    bool dsdt_valid;
     bool hpet_valid;
     bool mcfg_valid;
     uint8_t acpi_revision;
     uint64_t rsdp_phys;
     uint64_t xsdt_phys;
+    uint64_t dsdt_phys;
 } acpi64_status_t;
 
 int  acpi64_init(uint64_t rsdp_phys);
