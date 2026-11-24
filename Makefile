@@ -246,6 +246,7 @@ KERNEL64_SRCS_C = src/arch/x86_64/kernel/string64.c \
                   src/arch/x86_64/drivers/ahci/ahci_diag64.c \
                   src/arch/x86_64/drivers/ahci/ahci64.c \
                   src/arch/x86_64/drivers/net/e1000_64.c \
+                  src/arch/x86_64/drivers/audio/hda64.c \
                   src/arch/x86_64/crypto/crypto_prng64.c \
                   src/arch/x86_64/net/net_buf.c \
                   src/arch/x86_64/net/net_device.c \

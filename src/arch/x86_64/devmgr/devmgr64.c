@@ -11,6 +11,7 @@
 #include "../drivers/nvme/nvme64.h"
 #include "../drivers/ahci/ahci64.h"
 #include "../drivers/net/e1000_64.h"
+#include "../drivers/audio/hda64.h"
 #include "../storage/storage64.h"
 #include <string.h>
 
@@ -490,6 +491,32 @@ static device_driver_t s_drv_gop = {
     .attach = drv_gop_attach
 };
 
+/* 7. Intel High Definition Audio (HDA) Driver Wrapper */
+static int drv_hda_probe(device_node_t* dev) {
+    if (dev->device_class == DEV_CLASS_MULTIMEDIA && dev->subclass == 0x03) {
+        return 90;
+    }
+    return 0;
+}
+static int drv_hda_attach(device_node_t* dev) {
+    (void)dev;
+    return 0;
+}
+static int drv_hda_detach(device_node_t* dev) {
+    (void)dev;
+    hda_stream_stop();
+    return 0;
+}
+static device_driver_t s_drv_hda = {
+    .name = "intel_hda",
+    .version = "1.0.0",
+    .target_class = DEV_CLASS_MULTIMEDIA,
+    .flags = 0,
+    .probe = drv_hda_probe,
+    .attach = drv_hda_attach,
+    .detach = drv_hda_detach
+};
+
 /* ──────────────────────────────────────────────────────────────────────────
    SYSTEM POPULATION ENGINE
    ────────────────────────────────────────────────────────────────────────── */
@@ -504,6 +531,7 @@ void devmgr64_populate_from_system(void) {
     devmgr64_register_driver(&s_drv_xhci);
     devmgr64_register_driver(&s_drv_hid);
     devmgr64_register_driver(&s_drv_gop);
+    devmgr64_register_driver(&s_drv_hda);
 
     /* 1. Register Root Bus */
     device_node_t root;
@@ -656,6 +684,8 @@ void devmgr64_populate_from_system(void) {
             strncpy(pdev.description, "PCI Host / PCI-to-PCI Bridge", sizeof(pdev.description) - 1);
         } else if (pd->class_code == 0x03) {
             strncpy(pdev.description, "PCI VGA / Display Controller", sizeof(pdev.description) - 1);
+        } else if (pd->class_code == 0x04 && pd->subclass == 0x03) {
+            strncpy(pdev.description, "Intel High Definition Audio (HDA) Controller", sizeof(pdev.description) - 1);
         } else {
             strncpy(pdev.description, "Generic PCI Peripheral Device", sizeof(pdev.description) - 1);
         }

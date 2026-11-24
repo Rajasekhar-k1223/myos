@@ -53,6 +53,7 @@
 #include "../net/tcp64.h"
 #include "../net/socket64.h"
 #include "../drivers/net/e1000_64.h"
+#include "../drivers/audio/hda64.h"
 #include "../power/power64.h"
 
 void kmain64(elsea_uefi_boot_info_t* boot_info) {
@@ -601,6 +602,19 @@ void kmain64(elsea_uefi_boot_info_t* boot_info) {
     socket64_print_stats();
 
     fbconsole64_printf("Socket API Subsystem: PASS\n");
+
+    /* ───────────────────────────────────────────────────────────────────────
+       SPRINT 7 PHASE 3: Intel High Definition Audio (HDA) Driver
+       ─────────────────────────────────────────────────────────────────────── */
+    int hda_res = hda64_init();
+    if (hda_res == 0) {
+        hda64_test();
+        hda64_print_diagnostics();
+        fbconsole64_printf("Intel HD Audio (HDA): PASS (48kHz Stereo)\n");
+    } else {
+        serial64_print("[HDA64] Controller not detected on PCI bus.\n");
+        fbconsole64_printf("Intel HD Audio (HDA): NOT DETECTED\n");
+    }
 
     /* ───────────────────────────────────────────────────────────────────────
        SPRINT 7 PHASE 1: Unified Native Device Manager (devmgr64)

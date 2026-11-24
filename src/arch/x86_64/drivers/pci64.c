@@ -265,24 +265,28 @@ int pci64_enumerate(void) {
                                     dev->bus, dev->slot, dev->func, dev->secondary_bus, dev->subordinate_bus);
                 } else if (dev->class_code == 0x0C && dev->subclass == 0x03 && dev->prog_if == 0x30) {
                     s_inventory.xhci_controllers++;
-                    serial64_printf("[PCI64] USB xHCI Controller at %d:%d.%d (Vendor 0x%x, Device 0x%x, BAR0 0x%x)\n",
+                    serial64_printf("[PCI64] USB xHCI Controller at %d:%d.%d (Vendor %x, Device %x, BAR0 %x)\n",
                                     dev->bus, dev->slot, dev->func, dev->vendor_id, dev->device_id, dev->bars[0].phys_base);
                 } else if (dev->class_code == 0x01 && dev->subclass == 0x08 && dev->prog_if == 0x02) {
                     s_inventory.nvme_controllers++;
-                    serial64_printf("[PCI64] NVMe Controller at %d:%d.%d (Vendor 0x%x, Device 0x%x, BAR0 0x%x)\n",
+                    serial64_printf("[PCI64] NVMe Controller at %d:%d.%d (Vendor %x, Device %x, BAR0 %x)\n",
                                     dev->bus, dev->slot, dev->func, dev->vendor_id, dev->device_id, dev->bars[0].phys_base);
                 } else if (dev->class_code == 0x01 && dev->subclass == 0x06 && dev->prog_if == 0x01) {
                     s_inventory.ahci_controllers++;
-                    serial64_printf("[PCI64] SATA AHCI Controller at %d:%d.%d (Vendor 0x%x, Device 0x%x, ABAR 0x%x)\n",
+                    serial64_printf("[PCI64] SATA AHCI Controller at %d:%d.%d (Vendor %x, Device %x, ABAR %x)\n",
                                     dev->bus, dev->slot, dev->func, dev->vendor_id, dev->device_id, dev->bars[5].phys_base);
                 } else if (dev->class_code == 0x03) {
                     s_inventory.display_controllers++;
-                    serial64_printf("[PCI64] Display Controller at %d:%d.%d (Vendor 0x%x, Device 0x%x)\n",
+                    serial64_printf("[PCI64] Display Controller at %d:%d.%d (Vendor %x, Device %x)\n",
                                     dev->bus, dev->slot, dev->func, dev->vendor_id, dev->device_id);
                 } else if (dev->class_code == 0x02) {
                     s_inventory.network_controllers++;
-                    serial64_printf("[PCI64] Network Controller at %d:%d.%d (Vendor 0x%x, Device 0x%x)\n",
+                    serial64_printf("[PCI64] Network Controller at %d:%d.%d (Vendor %x, Device %x)\n",
                                     dev->bus, dev->slot, dev->func, dev->vendor_id, dev->device_id);
+                } else if (dev->class_code == 0x04 && dev->subclass == 0x03) {
+                    s_inventory.audio_controllers++;
+                    serial64_printf("[PCI64] Audio Controller (HDA) at %d:%d.%d (Vendor %x, Device %x, BAR0 %x)\n",
+                                    dev->bus, dev->slot, dev->func, dev->vendor_id, dev->device_id, dev->bars[0].phys_base);
                 }
 
                 s_device_count++;
@@ -290,10 +294,11 @@ int pci64_enumerate(void) {
         }
     }
 
-    serial64_printf("[PCI64] Enumeration Complete: %d devices found (%d bridges, %d xHCI, %d NVMe, %d AHCI, %d Display, %d Network)\n",
+    serial64_printf("[PCI64] Enumeration Complete: %d devices found (%d bridges, %d xHCI, %d NVMe, %d AHCI, %d Display, %d Network, %d Audio)\n",
                     s_inventory.total_devices, s_inventory.bridges, s_inventory.xhci_controllers,
                     s_inventory.nvme_controllers, s_inventory.ahci_controllers,
-                    s_inventory.display_controllers, s_inventory.network_controllers);
+                    s_inventory.display_controllers, s_inventory.network_controllers,
+                    s_inventory.audio_controllers);
 
     return s_device_count;
 }
@@ -326,7 +331,7 @@ void pci64_test(void) {
     for (uint32_t i = 0; i < s_device_count; i++) {
         if (s_devices[i].bus == 0 && s_devices[i].slot == 0) {
             host_bridge_found = true;
-            serial64_printf("[TEST-PCI 2] PASS: Discovered Host Bridge (Vendor: 0x%x, Device: 0x%x, Class: 0x%x)\n",
+            serial64_printf("[TEST-PCI 2] PASS: Discovered Host Bridge (Vendor: %x, Device: %x, Class: %x)\n",
                             s_devices[i].vendor_id, s_devices[i].device_id, s_devices[i].class_code);
             break;
         }
@@ -340,7 +345,7 @@ void pci64_test(void) {
     if (non_existent == 0xFFFFFFFF) {
         serial64_print("[TEST-PCI 3] PASS: Correctly handled non-existent device read (returned 0xFFFFFFFF)\n");
     } else {
-        serial64_printf("[TEST-PCI 3] FAIL: Unexpected value for non-existent device: 0x%x\n", non_existent);
+        serial64_printf("[TEST-PCI 3] FAIL: Unexpected value for non-existent device: %x\n", non_existent);
     }
 
     /* Test 4: BAR Decoding Non-Destructive Check */
@@ -348,7 +353,7 @@ void pci64_test(void) {
     for (uint32_t i = 0; i < s_device_count; i++) {
         if (s_devices[i].bar_count > 0 && s_devices[i].bars[0].phys_base != 0) {
             bar_decoded = true;
-            serial64_printf("[TEST-PCI 4] PASS: Verified BAR0 decoding for device %d:%d.%d (Base: 0x%x, %s)\n",
+            serial64_printf("[TEST-PCI 4] PASS: Verified BAR0 decoding for device %d:%d.%d (Base: %x, %s)\n",
                             s_devices[i].bus, s_devices[i].slot, s_devices[i].func,
                             s_devices[i].bars[0].phys_base,
                             s_devices[i].bars[0].is_io ? "I/O" : (s_devices[i].bars[0].is_64bit ? "64-bit Memory" : "32-bit Memory"));

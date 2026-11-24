@@ -51,6 +51,7 @@ typedef struct {
     uint32_t ahci_controllers;
     uint32_t display_controllers;
     uint32_t network_controllers;
+    uint32_t audio_controllers;
     bool     ecam_active;
 } pci64_inventory_t;
 
