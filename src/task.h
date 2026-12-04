@@ -31,7 +31,7 @@ typedef struct {
 /* ── Task Control Block ──────────────────────────────────────────────────── */
 #define TASK_STACK_SIZE  8192   /* 8 KB per task */
 #define TASK_NAME_LEN      16
-#define MAX_TASKS           8
+#define MAX_TASKS          32
 
 typedef struct task {
     cpu_context_t  ctx;
