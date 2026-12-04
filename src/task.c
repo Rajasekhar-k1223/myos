@@ -281,28 +281,40 @@ int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, 
 extern void clone_context(cpu_context_t* ctx);
 
 int task_fork(struct registers* regs) {
-    lock_sched();
+    /* Keep this CPU on the parent while cloning, but do not hold the global
+     * scheduler lock across the cross-CPU TLB shootdown. Other CPUs must remain
+     * able to take vector 0x3E and acknowledge the invalidation. */
+    uint32_t irq_flags;
+    asm volatile("pushfl; popl %0; cli" : "=r"(irq_flags) :: "memory");
+
     task_t* parent = task_current();
+    uint32_t* child_directory = paging_clone_directory();
+    if (!child_directory) {
+        if (irq_flags & (1u << 9)) asm volatile("sti" ::: "memory");
+        return -1;
+    }
+
+    lock_sched();
+    parent = task_current();
     task_t* child = alloc_slot();
-    if (!child) { unlock_sched(); return -1; }
+    if (!child) {
+        unlock_sched();
+        (void)paging_destroy_directory(child_directory);
+        if (irq_flags & (1u << 9)) asm volatile("sti" ::: "memory");
+        return -1;
+    }
     memcpy(child, parent, sizeof(task_t));
 
     /* Reset signal state: child must not inherit parent's pending signals */
     child->pending_signals    = 0;
-    child->in_signal_handler  = 0;
+    child->in_signal_handler = 0;
 
     child->id = next_id++;
     child->parent_id = parent->id;
     child->state = TASK_READY;
-    child->cpu   = -1;
+    child->cpu = -1;
     child->affinity = parent->affinity;
-    child->page_directory = paging_clone_directory();
-    if (!child->page_directory) {
-        memset(child, 0, sizeof(task_t));
-        child->state = TASK_DEAD;
-        unlock_sched();
-        return -1;
-    }
+    child->page_directory = child_directory;
 
     uint32_t offset = (uint32_t)child->stack - (uint32_t)parent->stack;
     child->kernel_stack += offset;
@@ -311,32 +323,39 @@ int task_fork(struct registers* regs) {
 
     if (task_current() == parent) {
         child->ctx.esp += offset;
-        child->ctx.ebp += offset; // Assuming EBP is on the stack
-        
-        // Fix the EBP chain on the child's stack so it doesn't point to the parent's stack
+        child->ctx.ebp += offset; /* Assuming EBP is on the stack */
+
+        /* Fix the EBP chain on the child's stack so it does not point at the
+         * parent's stack. */
         uint32_t* child_ebp = (uint32_t*)child->ctx.ebp;
         uint32_t child_stack_bottom = (uint32_t)child->stack;
         uint32_t child_stack_top = child_stack_bottom + TASK_STACK_SIZE;
-        while ((uint32_t)child_ebp >= child_stack_bottom && (uint32_t)child_ebp < child_stack_top) {
+        while ((uint32_t)child_ebp >= child_stack_bottom &&
+               (uint32_t)child_ebp < child_stack_top) {
             uint32_t next_ebp = *child_ebp;
-            if (next_ebp >= (uint32_t)parent->stack && next_ebp < (uint32_t)parent->stack + TASK_STACK_SIZE) {
+            if (next_ebp >= (uint32_t)parent->stack &&
+                next_ebp < (uint32_t)parent->stack + TASK_STACK_SIZE) {
                 *child_ebp = next_ebp + offset;
                 child_ebp = (uint32_t*)*child_ebp;
             } else {
                 break;
             }
         }
-        
-        struct registers* child_regs = (struct registers*)((uint32_t)regs + offset);
-        child_regs->eax = 0; // Return 0 in child
-        
+
+        struct registers* child_regs =
+            (struct registers*)((uint32_t)regs + offset);
+        child_regs->eax = 0; /* Return 0 in child. */
+
         task_count_n++;
+        int child_id = (int)child->id;
         unlock_sched();
-        return child->id;
-    } else {
-        // We are the child!
-        return 0;
+        if (irq_flags & (1u << 9)) asm volatile("sti" ::: "memory");
+        return child_id;
     }
+
+    /* The copied child context resumes here after the parent has released the
+     * scheduler lock. The syscall return value in the child is zero. */
+    return 0;
 }
 
 int task_waitpid(int pid) {
