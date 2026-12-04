@@ -100,6 +100,40 @@ static int elf_validate_image(const uint8_t* data, size_t size,
 }
 
 
+#define ELF_PF_W 2u
+
+static int elf_page_needs_write(const Elf32_Phdr* phdrs, uint32_t count,
+                                uint32_t page) {
+    uint64_t page_end = (uint64_t)page + 4096u;
+    for (uint32_t i = 0; i < count; ++i) {
+        const Elf32_Phdr* p = &phdrs[i];
+        if (p->p_type != PT_LOAD || !(p->p_flags & ELF_PF_W) ||
+            !p->p_memsz) continue;
+        uint64_t seg_end = (uint64_t)p->p_vaddr + p->p_memsz;
+        if ((uint64_t)p->p_vaddr < page_end && seg_end > page)
+            return 1;
+    }
+    return 0;
+}
+
+static int elf_apply_segment_permissions(const Elf32_Phdr* phdrs,
+                                         uint32_t count) {
+    for (uint32_t i = 0; i < count; ++i) {
+        const Elf32_Phdr* p = &phdrs[i];
+        if (p->p_type != PT_LOAD || !p->p_memsz) continue;
+        uint32_t start = p->p_vaddr & ~0xFFFu;
+        uint32_t end = (uint32_t)(((uint64_t)p->p_vaddr +
+                                   p->p_memsz + 0xFFFu) & ~0xFFFULL);
+        for (uint32_t page = start; page < end; page += 4096u) {
+            int writable = elf_page_needs_write(phdrs, count, page);
+            if (!paging_set_user_page_writable(page, writable))
+                return 0;
+        }
+    }
+    return 1;
+}
+
+
 /* Build argc/argv on the mapped 8 KiB user stack. All writes are bounded by
  * the stack mapping; malformed or oversized arguments fail without changing
  * the task's active address space. */
@@ -418,8 +452,14 @@ int elf_load_and_run(const char* filename, const char* args_str) {
         } // User, R/W
     }
 
-    // Now that the executable is mapped into the new page directory, resolve dynamic links
+    // Resolve dynamic links while loader mappings are still writable.
     resolve_dynamic_links(elf_data);
+    if (!elf_apply_segment_permissions(validated_phdrs, header->e_phnum)) {
+        paging_switch_directory(old_dir);
+        paging_destroy_directory(new_dir);
+        terminal_printf("  [ELF] Unable to apply segment permissions.\n");
+        return -1;
+    }
 
     uint32_t initial_sp = 0;
     if (!elf_build_initial_stack(user_stack_top, filename, args_str,
@@ -446,6 +486,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
 }
 
 int task_exec(const char* filename, const char* args_str, struct registers* regs) {
+    if (!regs) return -1;
     size_t file_size;
     const uint8_t* elf_data = (const uint8_t*)tar_get_file(filename, &file_size);
     if (!elf_data) return -1;
@@ -496,8 +537,13 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
         }
     }
 
-    // Resolve dynamic links in the exec environment
+    // Resolve dynamic links while loader mappings are still writable.
     resolve_dynamic_links(elf_data);
+    if (!elf_apply_segment_permissions(validated_phdrs, header->e_phnum)) {
+        paging_switch_directory(old_dir);
+        paging_destroy_directory(new_dir);
+        return -1;
+    }
 
     uint32_t initial_sp = 0;
     if (!elf_build_initial_stack(user_stack_top, filename, args_str,
