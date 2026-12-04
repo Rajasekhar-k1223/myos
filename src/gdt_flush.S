@@ -17,6 +17,6 @@ gdt_flush:
 
 .global tss_flush
 tss_flush:
-    mov $0x2B, %ax      /* Load index 5 (0x28) + 3 (RPL=3) into task register */
+    mov $0x28, %ax      /* Load BSP TSS selector (index 5, RPL 0). */
     ltr %ax
     ret

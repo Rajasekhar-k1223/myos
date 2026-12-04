@@ -78,6 +78,7 @@ static void pic_remap(void) {
 }
 
 void idt_init(void) {
+    __asm__ volatile("cli" ::: "memory");
     extern void* memset(void*, int, unsigned int);
     memset(interrupt_handlers, 0, sizeof(interrupt_handlers));
     idtp.limit = sizeof(idt) - 1;
@@ -107,10 +108,16 @@ void idt_init(void) {
     idt_set_gate(128, (uint32_t)isr128, 0x08, 0xEE);
 
     __asm__ volatile ("lidt (%0)" : : "r"(&idtp));
-    __asm__ volatile ("sti");
+}
+
+/* Enable interrupts only after the BSP has installed the IDT and initialized
+ * the timer, input drivers, and scheduler state. */
+void interrupts_enable(void) {
+    __asm__ volatile ("sti" ::: "memory");
 }
 
 void idt_load_ap(void) {
+    __asm__ volatile ("cli" ::: "memory");
     __asm__ volatile ("lidt (%0)" : : "r"(&idtp));
 }
 

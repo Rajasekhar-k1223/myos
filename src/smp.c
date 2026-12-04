@@ -25,7 +25,7 @@ void ap_main(void) {
     asm volatile("mov %0, %%cr3" : : "r"((uint32_t)kernel_page_directory));
     uint32_t cr0;
     asm volatile("mov %%cr0, %0" : "=r"(cr0));
-    cr0 |= 0x80000000;
+    cr0 |= 0x80010000; /* paging + supervisor write protection */
     asm volatile("mov %0, %%cr0" : : "r"(cr0));
 
     // 2. Load kernel GDT + TSS for this AP (apic_get_id() now safe, LAPIC is mapped)
@@ -39,32 +39,38 @@ void ap_main(void) {
     // 4. Init this core's Local APIC (enable, set spurious vector)
     apic_init();
 
-    // 5. Start APIC timer for scheduling
-    apic_timer_init();
-    
-    // 6. Register this AP with the scheduler (current_tasks[id] = -1 before sti)
+    // 5. Register this AP with the scheduler (current_tasks[id] = -1).
+    // Keep the local timer disabled until the AP is visible to shootdowns.
     tasking_init_ap();
 
-    // 7. Wait for BSP to finish setting up the task table before enabling interrupts
+    // 6. Wait for BSP to finish setting up the task table.
     while (!tasking_ready) {
         asm volatile("pause");
     }
 
-    // Increment the AP count
+    /* Enable interrupts before publishing this CPU as online. Once ap_count
+     * increases, another CPU may immediately send a TLB-shootdown IPI; this
+     * AP must already be able to receive and acknowledge it. The scheduler
+     * timer is still disabled, so it cannot run a user task before publish. */
+    asm volatile("sti" ::: "memory");
     __sync_fetch_and_add(&ap_count, 1);
-    
+
+    // Start scheduling only after the online count is safely published.
+    apic_timer_init();
+
     uint8_t id = apic_get_id();
     terminal_printf("[SMP] AP %d booted successfully!\n", id);
-    
-    // Enable interrupts — APIC timer will fire and call schedule()
+
     while (1) {
-        asm volatile("sti; hlt");
+        asm volatile("hlt");
     }
 }
 
 void smp_init(void) {
+    extern void com1_print(const char*);
     if (num_cores <= 1) {
         terminal_printf("[SMP] No APs to boot.\n");
+        com1_print("[SMP] Single-core configuration; no AP startup required.\n");
         return;
     }
 
@@ -89,6 +95,11 @@ void smp_init(void) {
         
         // Allocate a new stack for the AP
         uint32_t stack = (uint32_t)pmm_alloc_frame();
+        if (!stack) {
+            terminal_printf("[SMP] Unable to allocate startup stack for AP %d; skipping.\n",
+                            apic_ids[i]);
+            continue;
+        }
         *ap_stack = stack + 4096; // Stack grows downwards
         
         // Send INIT
@@ -106,5 +117,17 @@ void smp_init(void) {
         terminal_printf("\n[SMP] Finished waiting for AP %d.\n", apic_ids[i]);
     }
     
+    /* Wait a bounded period for APs to finish GDT/IDT/LAPIC and
+     * scheduler-slot initialization. */
+    uint32_t wait_budget = 200000000u;
+    while (ap_count < (num_cores - 1) && wait_budget--) {
+        asm volatile("pause");
+    }
+
     terminal_printf("[SMP] %d APs active.\n", ap_count);
+    if (ap_count >= (num_cores - 1)) {
+        com1_print("[SMP] All application processors online.\n");
+    } else {
+        com1_print("[SMP] AP startup incomplete.\n");
+    }
 }

@@ -27,14 +27,27 @@ static inline uint8_t inb(uint16_t port) {
 
 // ─── DSP helpers ─────────────────────────────────────────────────────────────
 
+/* Hardware may be absent in emulators or on machines without a legacy
+ * Sound Blaster. Never let a missing DSP stall the entire boot sequence. */
+#define SB16_DSP_POLL_LIMIT 10000000u
+
 static void dsp_write(uint8_t value) {
-    while (inb(DSP_STATUS) & 0x80) {}
-    outb(DSP_WRITE, value);
+    for (uint32_t i = 0; i < SB16_DSP_POLL_LIMIT; ++i) {
+        if (!(inb(DSP_STATUS) & 0x80)) {
+            outb(DSP_WRITE, value);
+            return;
+        }
+        asm volatile("pause");
+    }
 }
 
 static uint8_t dsp_read(void) {
-    while (!(inb(DSP_DATA_AVAIL) & 0x80)) {}
-    return inb(DSP_READ);
+    for (uint32_t i = 0; i < SB16_DSP_POLL_LIMIT; ++i) {
+        if (inb(DSP_DATA_AVAIL) & 0x80)
+            return inb(DSP_READ);
+        asm volatile("pause");
+    }
+    return 0xFF; /* timeout / no device */
 }
 
 // ─── State ───────────────────────────────────────────────────────────────────

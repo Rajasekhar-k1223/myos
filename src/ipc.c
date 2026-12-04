@@ -1,6 +1,9 @@
 #include "ipc.h"
 #include "kernel.h"
 #include "string.h"
+#include "paging.h"
+#include "pmm.h"
+#include "task.h"
 
 /* ── Message queue table ─────────────────────────────────────────────────── */
 static ipc_queue_t queues[IPC_MAX_QUEUES];
@@ -13,7 +16,8 @@ typedef struct {
 } shm_seg_t;
 
 static shm_seg_t   shm_segs[SHM_MAX_SEGS];
-static uint8_t     shm_pages[SHM_MAX_SEGS][SHM_SEG_SIZE];
+static uint8_t     shm_pages[SHM_MAX_SEGS][SHM_SEG_SIZE]
+    __attribute__((aligned(PMM_FRAME_SIZE)));
 
 /* ── ipc_init ────────────────────────────────────────────────────────────── */
 void ipc_init(void) {
@@ -156,15 +160,31 @@ int shm_get(int key, uint32_t size, int flags) {
 
 void* shm_at(int shmid, int flags) {
     (void)flags;
-    if (shmid < 0 || shmid >= SHM_MAX_SEGS) return (void*)0;
-    if (!shm_segs[shmid].used) return (void*)0;
-    return (void*)shm_pages[shmid];
+    if (shmid < 0 || shmid >= SHM_MAX_SEGS || !shm_segs[shmid].used)
+        return 0;
+
+    task_t* current = task_current();
+    if (!current || !current->page_directory) return 0;
+
+    uint32_t virt = current->mmap_next;
+    uint64_t end = (uint64_t)virt + PMM_FRAME_SIZE;
+    if (virt < 0x40000000u || end > 0x50000000ULL ||
+        paging_is_user_page_mapped(virt))
+        return 0;
+
+    uint32_t phys = (uint32_t)(uintptr_t)shm_pages[shmid];
+    if (!paging_try_map_page(virt, phys,
+            7u | PAGING_PAGE_BORROWED))
+        return 0;
+
+    current->mmap_next = (uint32_t)end;
+    return (void*)(uintptr_t)virt;
 }
 
 int shm_dt(void* addr) {
-    /* In this simple implementation, pages are static — nothing to do */
-    (void)addr;
-    return 0;
+    uint32_t virt = (uint32_t)(uintptr_t)addr;
+    if (!addr || (virt & (PMM_FRAME_SIZE - 1u))) return -1;
+    return paging_unmap_user_page(virt, 0) ? 0 : -1;
 }
 
 int shm_ctl(int shmid, int cmd) {

@@ -44,9 +44,17 @@ void rtl8139_init(void) {
     // Turn on the RTL8139
     outb(io_base + 0x52, 0x0);
     
-    // Software Reset
+    // Software Reset. A missing or non-responsive card must not hang boot.
     outb(io_base + 0x37, 0x10);
-    while ((inb(io_base + 0x37) & 0x10) != 0) { }
+    uint32_t reset_budget = 1000000u;
+    while ((inb(io_base + 0x37) & 0x10) != 0 && reset_budget--) {
+        asm volatile("pause");
+    }
+    if (!reset_budget) {
+        terminal_printf("  [RTL8139] Reset timed out; device disabled.\n");
+        io_base = 0;
+        return;
+    }
     
     // Read MAC Address
     for (int i = 0; i < 6; i++) {

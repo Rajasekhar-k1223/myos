@@ -4,6 +4,8 @@
 #include "kernel.h"
 #include "string.h"
 #include "gdt.h"
+#include "acpi.h"
+#include "apic.h"
 #include "idt.h"
 #include "keyboard.h"
 #include "pit.h"
@@ -430,45 +432,72 @@ static void parse_mb2_tags(uint32_t mb2_addr,
                             uint32_t* out_mmap_bytes,
                             uint32_t* out_initrd_start,
                             uint32_t* out_initrd_end) {
-    struct mb2_info* info = (struct mb2_info*)mb2_addr;
-    struct mb2_tag*  tag  = mb2_first_tag(info);
+    if (!mb2_addr) return;
 
-    while (tag->type != MB2_TAG_END) {
+    struct mb2_info* info = (struct mb2_info*)(uintptr_t)mb2_addr;
+    uint32_t total_size = info->total_size;
+    if (total_size < 16 || mb2_addr > UINT32_MAX - total_size)
+        return;
+
+    uint32_t offset = 8;
+    while (offset <= total_size - 8) {
+        struct mb2_tag* tag =
+            (struct mb2_tag*)(uintptr_t)(mb2_addr + offset);
+        if (tag->size < 8 || tag->size > total_size - offset)
+            break;
+
+        if (tag->type == MB2_TAG_END)
+            break;
+
         switch (tag->type) {
-
         case MB2_TAG_FRAMEBUFFER: {
-            struct mb2_tag_framebuffer* fb =
-                (struct mb2_tag_framebuffer*)tag;
-            *out_fb_addr  = (uint32_t)(fb->framebuffer_addr & 0xFFFFFFFFu);
-            *out_fb_w     = fb->framebuffer_width;
-            *out_fb_h     = fb->framebuffer_height;
-            *out_fb_pitch = fb->framebuffer_pitch;
-            *out_fb_bpp   = fb->framebuffer_bpp;
+            if (tag->size >= sizeof(struct mb2_tag_framebuffer)) {
+                struct mb2_tag_framebuffer* fb =
+                    (struct mb2_tag_framebuffer*)tag;
+                /* This kernel currently uses a 32-bit identity-mapped FB. */
+                if ((fb->framebuffer_addr >> 32) == 0) {
+                    *out_fb_addr  = (uint32_t)fb->framebuffer_addr;
+                    *out_fb_w     = fb->framebuffer_width;
+                    *out_fb_h     = fb->framebuffer_height;
+                    *out_fb_pitch = fb->framebuffer_pitch;
+                    *out_fb_bpp   = fb->framebuffer_bpp;
+                }
+            }
             break;
         }
-
         case MB2_TAG_MMAP: {
-            struct mb2_tag_mmap* mm = (struct mb2_tag_mmap*)tag;
-            /* entry data starts right after the 16-byte tag header */
-            *out_mmap_addr  = (uint32_t)mm + 16;
-            *out_mmap_esize = mm->entry_size;
-            *out_mmap_bytes = mm->size - 16;
+            if (tag->size >= 16) {
+                struct mb2_tag_mmap* mm = (struct mb2_tag_mmap*)tag;
+                uint32_t bytes = tag->size - 16;
+                if (mm->entry_size >= sizeof(struct mb2_mmap_entry) &&
+                    bytes >= mm->entry_size) {
+                    *out_mmap_addr  = mb2_addr + offset + 16;
+                    *out_mmap_esize = mm->entry_size;
+                    *out_mmap_bytes = bytes;
+                }
+            }
             break;
         }
-
         case MB2_TAG_MODULE: {
-            struct mb2_tag_module* mod = (struct mb2_tag_module*)tag;
-            *out_initrd_start = mod->mod_start;
-            *out_initrd_end   = mod->mod_end;
+            if (tag->size >= sizeof(struct mb2_tag_module)) {
+                struct mb2_tag_module* mod = (struct mb2_tag_module*)tag;
+                if (mod->mod_end >= mod->mod_start) {
+                    *out_initrd_start = mod->mod_start;
+                    *out_initrd_end   = mod->mod_end;
+                }
+            }
+            break;
+        }
+        default:
             break;
         }
 
-        default: break;
-        }
-        tag = mb2_next_tag(tag);
+        uint32_t step = (tag->size + 7u) & ~7u;
+        if (step < tag->size || step > total_size - offset)
+            break;
+        offset += step;
     }
 }
-
 /* ── x87 FPU initialisation ─────────────────────────────────────────────── */
 static void fpu_init(void) {
     uint32_t cr0;
@@ -482,15 +511,24 @@ static void fpu_init(void) {
 
 void init_thread(void) {
     extern int elf_load_and_run(const char*, const char*);
-    terminal_printf("[Kernel] Spawning userspace init daemon...\n");
-    elf_load_and_run("bin/init.elf", NULL);
-    for (;;) __asm__ volatile("hlt");
+    extern void com1_print(const char*);
+    com1_print("[BOOT] Userspace init thread entered.\n");
+    int pid = elf_load_and_run("bin/init.elf", NULL);
+    if (pid < 0)
+        com1_print("[BOOT] ERROR: Unable to create userspace init process.\n");
+    else
+        com1_print("[BOOT] Userspace init process created.\n");
+    for (;;) __asm__ volatile("sti; hlt");
 }
 
 /* ── kernel_main ─────────────────────────────────────────────────────────── */
 void kernel_main(uint32_t magic, uint32_t mb2_addr) {
+    __asm__ volatile("cli" ::: "memory");
     if (magic != MULTIBOOT2_MAGIC)
         for (;;) __asm__ volatile("cli; hlt");
+
+    extern void com1_init(void);
+    com1_init();
 
     /* ── Parse Multiboot2 tags (GOP framebuffer address, mmap, initrd) ── */
     uint32_t fb_addr = 0, fb_w = 0, fb_h = 0, fb_pitch = 0;
@@ -531,6 +569,11 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     /* ── Core subsystems ── */
     boot_section("Core Subsystems");
 
+    /* Discover the LAPIC address and processor APIC IDs before GDT/TSS and
+     * scheduler initialization. These tables are accessible before paging. */
+    acpi_init();
+    apic_init();
+
     gdt_init();
     boot_ok("GDT", "3 descriptors: null / kernel-code / kernel-data");
 
@@ -553,29 +596,69 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     boot_section("Memory Subsystem");
 
     pmm_init(mmap_addr, mmap_esize, mmap_bytes);
-    /* protect initrd so the heap doesn't overwrite it */
-    if (initrd_start && initrd_end > initrd_start)
+
+    /* The Multiboot2 information block (including the mmap and module tags)
+     * remains owned by the bootloader; reserve it before the heap can reuse it. */
+    if (mb2_addr) {
+        struct mb2_info* mb2 = (struct mb2_info*)(uintptr_t)mb2_addr;
+        if (mb2->total_size >= 16 && mb2_addr <= UINT32_MAX - mb2->total_size)
+            pmm_mark_used(mb2_addr, mb2->total_size);
+    }
+
+    /* Protect initrd so the heap cannot overwrite the mounted RAM disk. */
+    if (initrd_end > initrd_start && initrd_start)
         pmm_mark_used(initrd_start, initrd_end - initrd_start);
+
+    /* The framebuffer is physical memory too; keep it out of the frame pool. */
+    if (fb_addr && fb_pitch && fb_h) {
+        uint64_t fb_bytes = (uint64_t)fb_pitch * fb_h;
+        uint64_t fb_room = 0x100000000ULL - (uint64_t)fb_addr;
+        if (fb_bytes > fb_room) fb_bytes = fb_room;
+        if (fb_bytes)
+            pmm_mark_used(fb_addr, (uint32_t)fb_bytes);
+    }
+    if (!pmm_self_test()) {
+        extern void com1_print(const char*);
+        com1_print("\n[FATAL] PMM allocation self-test failed.\n");
+        for (;;) __asm__ volatile("cli; hlt");
+    }
+    boot_ok("PMT", "Frame allocation/free and contiguous-run self-test passed");
+
     {
         char det[64];
-        uint32_t total_mb = (pmm_get_max_frames() * 4) / 1024;
+        uint32_t total_mb = pmm_get_max_frames() / 256u;
         snprintf(det, sizeof(det), "%u MB detected, %u frames",
                  total_mb, pmm_get_max_frames());
         boot_ok("PMM", det);
     }
 
-    paging_init(); /* also maps GOP/VBE framebuffer region */
+    extern void com1_print(const char*);
+    com1_print("[BOOTDIAG] Calling paging_init.\n");
+    if (!paging_init()) {
+        com1_print("\n[FATAL] Paging initialization failed: out of physical memory.\n");
+        for (;;) __asm__ volatile("cli; hlt");
+    } /* also maps GOP/VBE framebuffer region */
+    com1_print("[BOOTDIAG] paging_init returned successfully.\n");
     paging_register_tlb_handler(); /* IPI vector 0x3E for SMP TLB shootdown */
+    com1_print("[BOOTDIAG] TLB shootdown handler registered.\n");
     {
-        char det[64];
-        snprintf(det, sizeof(det),
-                 "Paging on - 256 MB mapped + GOP FB @ 0x%08X (%ux%u)",
-                 fb_addr, fb_w, fb_h);
-        boot_ok("PGN", det);
+        /* Keep early boot status reporting independent of formatted I/O.
+         * The formatter's width/zero-padding path currently stalls under
+         * QEMU after paging is enabled; the paging summary does not need
+         * runtime numeric detail to establish successful initialization. */
+        com1_print("[BOOTDIAG] Reporting paging status.\n");
+        boot_ok("PGN", "Paging enabled; RAM identity map and framebuffer mapped");
+        com1_print("[BOOTDIAG] Paging status reported.\n");
     }
 
-    kheap_init();
-    boot_ok("HEP", "32 MB kernel heap initialized");
+    com1_print("[BOOTDIAG] Calling kheap_init.\n");
+    if (kheap_init()) {
+        com1_print("[BOOTDIAG] kheap_init succeeded.\n");
+        boot_ok("HEP", "Kernel heap initialized (contiguous backing)");
+    } else {
+        com1_print("[BOOTDIAG] kheap_init returned failure.\n");
+        boot_ok("HEP", "Kernel heap unavailable - physical memory exhausted");
+    }
 
     /* ── Real-Time Clock ── */
     boot_section("Real-Time Clock");
@@ -632,10 +715,24 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     /* ── Multitasking ── */
     boot_section("Multitasking");
     tasking_init();
-    boot_ok("TSK", "Task 0 (kernel) adopted - round-robin scheduler ready");
+
+    /* Every online logical CPU needs a schedulable idle context. Without one,
+     * a core whose only task blocks would have nothing safe to run. */
+    if (num_cores > 0) {
+        for (int i = 0; i < num_cores; ++i)
+            task_create_idle(apic_ids[i]);
+    } else {
+        task_create_idle(bsp_apic_id);
+    }
+    boot_ok("TSK", "Kernel task and per-core idle tasks initialized");
     pit_enable_scheduling();
     boot_ok("SCH", "Preemptive scheduler active - 20 ms time slice (2 ticks)");
 
+    /* APs wait for the complete BSP task table before enabling their timers. */
+    extern volatile int tasking_ready;
+    __sync_synchronize();
+    tasking_ready = 1;
+    interrupts_enable();
 
     /* ── SMP: boot additional cores ── */
     {
@@ -661,14 +758,19 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
      * splash so that all boot logs render direct-to-front-FB with no blink. */
 
     // Initialize Networking, Audio, USB
+    extern void com1_print(const char*);
+    com1_print("[BOOTDIAG] Starting RTL8139 init.\n");
     rtl8139_init();
+    com1_print("[BOOTDIAG] RTL8139 init returned.\n");
     sb16_init();
+    com1_print("[BOOTDIAG] SB16 init returned.\n");
     /* AC97 fallback: init after SB16 so hardware can coexist; ac97_init()
        returns 0 if not found, 1 if present — no-op if SB16 already handled audio */
     {
         extern int ac97_init(void);
         if (ac97_init())
             terminal_printf("[AC97] AC'97 audio controller detected as secondary backend\n");
+        com1_print("[BOOTDIAG] AC97 init returned.\n");
     }
     //uhci_init();
 
@@ -676,30 +778,39 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     {
         extern void vfs_init(void);
         vfs_init();
+        com1_print("[BOOTDIAG] VFS init returned.\n");
     }
 
     /* i18n */
     { extern void i18n_init(void); i18n_init(); }
+    com1_print("[BOOTDIAG] I18N init returned.\n");
 
     /* TPM */
     { extern void tpm_init(void); tpm_init(); }
+    com1_print("[BOOTDIAG] TPM init returned.\n");
 
     /* FDE */
     { extern void fde_init(void); fde_init(); }
+    com1_print("[BOOTDIAG] FDE init returned.\n");
 
 
     /* Voice assistant */
     { extern void voice_init(void); voice_init(); }
+    com1_print("[BOOTDIAG] Voice init returned.\n");
 
     /* Bluetooth */
     { extern void bluetooth_init(void); bluetooth_init(); }
+    com1_print("[BOOTDIAG] Bluetooth init returned.\n");
 
     /* OTA + Package manager */
     { extern void ota_init(void); ota_init(); }
+    com1_print("[BOOTDIAG] OTA init returned.\n");
     { extern void pkg_init(void); pkg_init(); }
+    com1_print("[BOOTDIAG] Package manager init returned.\n");
 
     /* TLS engine */
     { extern void ssl_init(void); ssl_init(); }
+    com1_print("[BOOTDIAG] SSL init returned.\n");
 
     // Initialize TTF
     size_t font_size;
@@ -709,11 +820,14 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     } else {
         terminal_printf("[TTF] Error: font.ttf not found in initrd\n");
     }
+    com1_print("[BOOTDIAG] TTF init stage returned.\n");
 
     /* Enable double-buffering now — all boot logs are on front FB already.
      * wm_init() allocates the backbuffer (which copies current front FB),
      * so the first splash swap produces no visual jump. */
+    com1_print("[BOOTDIAG] Starting window manager init.\n");
     wm_init();
+    com1_print("[BOOTDIAG] Window manager init returned.\n");
 
     /* Boot complete — silence terminal before the graphical splash */
     terminal_quiet = 1;
@@ -738,33 +852,52 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         extern int   keyboard_has_key(void);
         extern void  keyboard_flush(void);
 
+        com1_print("[BOOTDIAG] Starting boot splash.\n");
         keyboard_flush();   /* drain stale boot keypresses */
 
         /* Try GIF first (confirmed working), bsplash as fallback. */
         int using_gif = (gif_splash_play() == 0);
         int using_bsp = !using_gif && (bsplash_play() == 0);
 
-        if (using_gif) {
-            while (gif_splash_is_playing()) {
-                int adv = gif_splash_tick();
-                if (adv) {
-                    /* New frame was blitted — draw mouse and present */
-                    wm_draw_mouse();
-                    vesa_swap_buffers();
-                    gif_splash_reset_tick();
+        if (using_gif || using_bsp) {
+            /* A boot animation must never block OS startup indefinitely.
+             * Bound it by both elapsed PIT ticks and a spin budget so a
+             * broken/missing timer or malformed looping GIF cannot hang boot. */
+            extern uint32_t pit_get_ticks(void);
+            uint32_t splash_start = pit_get_ticks();
+            uint32_t splash_budget = 10000000u;
+            if (using_gif) {
+                while (gif_splash_is_playing() &&
+                       (uint32_t)(pit_get_ticks() - splash_start) < 300u &&
+                       splash_budget--) {
+                    int adv = gif_splash_tick();
+                    if (adv) {
+                        wm_draw_mouse();
+                        vesa_swap_buffers();
+                        gif_splash_reset_tick();
+                    }
+                    if (keyboard_has_key()) gif_splash_stop();
                 }
-                if (keyboard_has_key()) gif_splash_stop();
-            }
-        } else if (using_bsp) {
-            while (bsplash_is_playing()) {
-                int adv = bsplash_tick();
-                if (adv) {
-                    /* New frame was blitted — draw mouse and present */
-                    wm_draw_mouse();
-                    vesa_swap_buffers();
-                    bsplash_reset_tick();
+                if (gif_splash_is_playing()) {
+                    gif_splash_stop();
+                    com1_print("[BOOTDIAG] GIF splash stopped at boot time limit.\n");
                 }
-                if (keyboard_has_key()) bsplash_stop();
+            } else {
+                while (bsplash_is_playing() &&
+                       (uint32_t)(pit_get_ticks() - splash_start) < 300u &&
+                       splash_budget--) {
+                    int adv = bsplash_tick();
+                    if (adv) {
+                        wm_draw_mouse();
+                        vesa_swap_buffers();
+                        bsplash_reset_tick();
+                    }
+                    if (keyboard_has_key()) bsplash_stop();
+                }
+                if (bsplash_is_playing()) {
+                    bsplash_stop();
+                    com1_print("[BOOTDIAG] Bitmap splash stopped at boot time limit.\n");
+                }
             }
         } else {
             /* No splash file — show brief text splash */
@@ -786,13 +919,29 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
             }
         }
     }
+    com1_print("[BOOTDIAG] Boot splash finished.\n");
     extern void lv_desktop_init(void);
     lv_desktop_init();
+    com1_print("[BOOTDIAG] Desktop init returned.\n");
 
     // ── OS Entry Point ──
     extern void installer_lvgl_init(void);
     installer_lvgl_init();
-    
+    com1_print("[BOOTDIAG] Installer UI init returned.\n");
+
+    /* The kernel entry task is now in its steady-state desktop loop. Start
+     * the first kernel thread so it can load the Ring 3 init process. Without
+     * this task, the userspace init daemon and its compositor/audio children
+     * are built into the initrd but never actually launched. */
+    {
+        extern void com1_print(const char*);
+        int init_pid = task_create("init", init_thread);
+        if (init_pid < 0)
+            com1_print("[BOOT] ERROR: Unable to schedule userspace init thread.\n");
+        else
+            com1_print("[BOOT] Userspace init thread scheduled.\n");
+    }
+
     for (;;) {
         extern void lv_timer_handler(void);
         lv_timer_handler();

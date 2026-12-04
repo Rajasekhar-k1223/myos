@@ -4,7 +4,7 @@
 #include "apic.h"
 #include "kernel.h"
 
-#define GDT_ENTRIES (5 + MAX_CORES)
+#define GDT_ENTRIES (5 + MAX_APIC_IDS)
 
 static struct gdt_entry gdt[GDT_ENTRIES];
 static struct gdt_ptr   gp;
@@ -15,6 +15,7 @@ extern void tss_flush_ap(uint16_t sel);
 extern void tss_init(uint32_t core_idx, uint32_t gdt_num, uint32_t ss0, uint32_t esp0);
 
 void gdt_set_entry_external(int num, uint32_t base, uint32_t limit, uint8_t access, uint8_t gran) {
+    if (num < 0 || num >= GDT_ENTRIES) return;
     gdt[num].base_low    = base & 0xFFFF;
     gdt[num].base_middle = (base >> 16) & 0xFF;
     gdt[num].base_high   = (base >> 24) & 0xFF;
