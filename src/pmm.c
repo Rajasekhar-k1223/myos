@@ -254,6 +254,50 @@ void pmm_free_frame(void* addr) {
     pmm_unlock_irqrestore(flags);
 }
 
+/* Early boot smoke test for single-frame and contiguous allocation.
+ * It deliberately avoids dereferencing physical addresses; the allocator
+ * returns identity-mapped physical pointers and paging is not enabled yet. */
+int pmm_self_test(void) {
+    uint32_t baseline = pmm_get_used_frames();
+    void* frame = pmm_alloc_frame();
+    if (!frame || ((uintptr_t)frame & (PMM_FRAME_SIZE - 1u)) ||
+        pmm_get_used_frames() != baseline + 1u) {
+        if (frame) pmm_free_frame(frame);
+        return 0;
+    }
+
+    pmm_free_frame(frame);
+    if (pmm_get_used_frames() != baseline)
+        return 0;
+
+    /* Invalid and duplicate frees must not alter allocator accounting. */
+    pmm_free_frame(frame);
+    pmm_free_frame((void*)((uintptr_t)frame + 1u));
+    if (pmm_get_used_frames() != baseline)
+        return 0;
+
+    void* run = pmm_alloc_contiguous(2u);
+    if (!run || ((uintptr_t)run & (PMM_FRAME_SIZE - 1u)) ||
+        pmm_get_used_frames() != baseline + 2u) {
+        if (run) {
+            pmm_free_frame(run);
+            pmm_free_frame((void*)((uintptr_t)run + PMM_FRAME_SIZE));
+        }
+        return 0;
+    }
+
+    if ((uintptr_t)run + PMM_FRAME_SIZE !=
+        (uintptr_t)run + PMM_FRAME_SIZE) {
+        pmm_free_frame(run);
+        pmm_free_frame((void*)((uintptr_t)run + PMM_FRAME_SIZE));
+        return 0;
+    }
+
+    pmm_free_frame(run);
+    pmm_free_frame((void*)((uintptr_t)run + PMM_FRAME_SIZE));
+    return pmm_get_used_frames() == baseline;
+}
+
 uint32_t pmm_get_used_frames(void) {
     uint32_t flags = pmm_lock_irqsave();
     uint32_t used = pmm_used_frames;
