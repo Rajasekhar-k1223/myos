@@ -102,7 +102,8 @@ static void* kmalloc_unlocked(size_t size) {
     size_t limit = heap_capacity / sizeof(header_t);
     for (header_t* b = head; b && limit--; b = b->next) {
         if (!heap_header_valid(b) || b->magic != MAGIC_ALIVE ||
-            (b->next && !heap_header_valid(b->next)))
+            (b->next && (!heap_header_valid(b->next) ||
+                         b->next->magic != MAGIC_ALIVE)))
             break; /* heap corrupt */
         if (b->is_free && b->size >= size) {
             if (!best || b->size < best->size)
@@ -147,8 +148,12 @@ static void kfree_unlocked(void* ptr) {
         b->next->is_free && b->next->magic == MAGIC_ALIVE) {
         header_t* nx = b->next;
         b->size += sizeof(header_t) + nx->size;
-        b->next  = nx->next;
-        if (nx->next) nx->next->prev = b;
+        header_t* after = nx->next;
+        if (after && (!heap_header_valid(after) ||
+                      after->magic != MAGIC_ALIVE))
+            after = NULL;
+        b->next = after;
+        if (after) after->prev = b;
         nx->magic = 0; /* invalidate merged block */
     }
 
@@ -157,8 +162,12 @@ static void kfree_unlocked(void* ptr) {
         b->prev->is_free && b->prev->magic == MAGIC_ALIVE) {
         header_t* pv = b->prev;
         pv->size += sizeof(header_t) + b->size;
-        pv->next  = b->next;
-        if (b->next) b->next->prev = pv;
+        header_t* after = b->next;
+        if (after && (!heap_header_valid(after) ||
+                      after->magic != MAGIC_ALIVE))
+            after = NULL;
+        pv->next = after;
+        if (after) after->prev = pv;
         b->magic = 0;
     }
 }
@@ -211,8 +220,12 @@ void* krealloc(void* ptr, size_t newsize) {
         b->size + sizeof(header_t) + b->next->size >= newsize) {
         header_t* nx = b->next;
         b->size += sizeof(header_t) + nx->size;
-        b->next  = nx->next;
-        if (nx->next) nx->next->prev = b;
+        header_t* after = nx->next;
+        if (after && (!heap_header_valid(after) ||
+                      after->magic != MAGIC_ALIVE))
+            after = NULL;
+        b->next = after;
+        if (after) after->prev = b;
         nx->magic = 0;
         /* Re-split if oversized */
         if (b->size >= newsize &&
@@ -248,7 +261,8 @@ void kheap_stats(uint32_t* used_out, uint32_t* free_out, uint32_t* blocks_out) {
     size_t limit = heap_capacity / sizeof(header_t);
     for (header_t* b = head; b && limit--; b = b->next) {
         if (!heap_header_valid(b) || b->magic != MAGIC_ALIVE ||
-            (b->next && !heap_header_valid(b->next)))
+            (b->next && (!heap_header_valid(b->next) ||
+                         b->next->magic != MAGIC_ALIVE)))
             break;
         blks++;
         if (b->is_free) free += (uint32_t)b->size;
