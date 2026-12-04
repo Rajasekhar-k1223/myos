@@ -516,6 +516,7 @@ void init_thread(void) {
 
 /* ── kernel_main ─────────────────────────────────────────────────────────── */
 void kernel_main(uint32_t magic, uint32_t mb2_addr) {
+    __asm__ volatile("cli" ::: "memory");
     if (magic != MULTIBOOT2_MAGIC)
         for (;;) __asm__ volatile("cli; hlt");
 
@@ -691,6 +692,7 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     extern volatile int tasking_ready;
     __sync_synchronize();
     tasking_ready = 1;
+    interrupts_enable();
 
     /* ── SMP: boot additional cores ── */
     {
