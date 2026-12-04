@@ -15,17 +15,22 @@ static int     current_tasks[256];
 // (BSS zero-init would give 0 = task[0], causing APs to corrupt BSP task)
 static int     task_count_n = 0;
 static uint32_t scheduler_lock = 0;
+static uint32_t scheduler_irq_flags[256];
 
 static inline void lock_sched(void) {
-    asm volatile("cli");
-    while (__sync_lock_test_and_set(&scheduler_lock, 1)) {
-        while (scheduler_lock) { asm volatile("pause"); }
+    uint32_t flags;
+    asm volatile("pushfl; popl %0; cli" : "=r"(flags) :: "memory");
+    while (__sync_lock_test_and_set(&scheduler_lock, 1u)) {
+        while (scheduler_lock) asm volatile("pause");
     }
+    scheduler_irq_flags[apic_get_id()] = flags;
 }
 
 static inline void unlock_sched(void) {
+    uint32_t flags = scheduler_irq_flags[apic_get_id()];
     __sync_lock_release(&scheduler_lock);
-    asm volatile("sti");
+    if (flags & (1u << 9))
+        asm volatile("sti" ::: "memory");
 }
 
 extern void context_switch(cpu_context_t* old_ctx, cpu_context_t* new_ctx);
@@ -64,8 +69,10 @@ uint32_t task_getpid(void) {
 
 uint32_t task_count(void) {
     uint32_t n = 0;
+    lock_sched();
     for (int i = 0; i < MAX_TASKS; i++)
         if (tasks[i].state != TASK_DEAD) n++;
+    unlock_sched();
     return n;
 }
 
@@ -114,7 +121,9 @@ static void idle_thread(void) {
 void task_create_idle(uint8_t core_id) {
     int tid = task_create("idle", idle_thread);
     if (tid >= 0) {
+        lock_sched();
         tasks[tid].affinity = core_id; // bind to this core
+        unlock_sched();
     }
 }
 
@@ -123,8 +132,12 @@ void task_create_idle(uint8_t core_id) {
  * Sets up a minimal stack frame so the first context_switch lands in entry().
  */
 int task_create(const char* name, void (*entry)(void)) {
+    lock_sched();
     task_t* t = alloc_slot();
-    if (!t) return -1;
+    if (!t) {
+        unlock_sched();
+        return -1;
+    }
 
     memset(t, 0, sizeof(task_t));
     t->id    = next_id++;
@@ -156,15 +169,22 @@ int task_create(const char* name, void (*entry)(void)) {
     /* edi/esi/ebp/ebx/edx/eax = 0 from memset — restored from ctx by context_switch */
 
     task_count_n++;
-    return (int)t->id;
+    int created_id = (int)t->id;
+    unlock_sched();
+    return created_id;
 }
 
 /*
  * Create a new Ring 3 User Mode task.
  */
 int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory) {
+    if (!page_directory) return -1;
+    lock_sched();
     task_t* t = alloc_slot();
-    if (!t) return -1;
+    if (!t) {
+        unlock_sched();
+        return -1;
+    }
 
     memset(t, 0, sizeof(task_t));
     t->id    = next_id++;
@@ -196,7 +216,9 @@ int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, 
 
     t->affinity  = -1; /* allow scheduler to run on any AP core */
     task_count_n++;
-    return (int)t->id;
+    int created_id = (int)t->id;
+    unlock_sched();
+    return created_id;
 }
 
 extern void clone_context(cpu_context_t* ctx);
@@ -318,16 +340,16 @@ void task_sleep(uint32_t ms) {
  * Decrements sleep counters and wakes tasks whose time has come.
  */
 void task_tick(void) {
+    lock_sched();
     for (int i = 0; i < MAX_TASKS; i++) {
         if (tasks[i].state == TASK_SLEEPING) {
-            if (tasks[i].sleep_ticks > 0) {
-                // simple atomic decrement (not strictly safe without lock, but OK for tick)
+            if (tasks[i].sleep_ticks > 0)
                 tasks[i].sleep_ticks--;
-            }
             if (tasks[i].sleep_ticks == 0)
                 tasks[i].state = TASK_READY;
         }
     }
+    unlock_sched();
 }
 
 /*
