@@ -29,7 +29,7 @@ static void cow_ref_add_mapping(uint32_t frame) {
             /* Saturating silently would under-count live mappings and could
              * free a frame while a process still references it. Fail-stop. */
             extern void com1_print(const char*);
-            com1_print("[PAGING] FATAL: COW mapping reference limit exceeded.\\n");
+            com1_print("[PAGING] FATAL: COW mapping reference limit exceeded.\n");
             for (;;) asm volatile("cli; hlt");
         }
         /* A page enters COW with two owners: parent and newly-created child. */
