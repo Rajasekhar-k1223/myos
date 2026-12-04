@@ -40,7 +40,16 @@ static inline void unlock_sched(void) {
         asm volatile("sti" ::: "memory");
 }
 
-extern void context_switch(cpu_context_t* old_ctx, cpu_context_t* new_ctx);
+/* Scheduler handoff releases the lock but keeps local interrupts disabled
+ * until context_switch has saved the old stack and installed the new one. */
+static inline uint32_t unlock_sched_deferred(void) {
+    uint32_t flags = scheduler_irq_flags[apic_get_id()];
+    __sync_lock_release(&scheduler_lock);
+    return flags;
+}
+
+extern void context_switch(cpu_context_t* old_ctx, cpu_context_t* new_ctx,
+                           int* old_cpu, uint32_t old_eflags);
 extern uint32_t* paging_get_current_dir();
 extern uint32_t* kernel_page_directory;
 extern void paging_switch_directory(uint32_t* dir);
@@ -454,7 +463,8 @@ void task_exit(void) {
     /* Keep the slot unavailable until a different task is running and the
      * old address space/stack can be safely reclaimed. */
     tasks[current].state = TASK_ZOMBIE;
-    tasks[current].cpu = -1;
+    /* Keep CPU ownership until the assembly switch has left this task's
+     * kernel stack; context_switch releases cpu after installing the new ESP. */
     if (task_count_n) task_count_n--;
     
     // Wake up anyone waiting for us
@@ -482,7 +492,6 @@ void task_sleep(uint32_t ms) {
     int current = current_tasks[apic_get_id()];
     if (current >= 0 && current < MAX_TASKS) {
         tasks[current].state = TASK_SLEEPING;
-        tasks[current].cpu = -1;
         tasks[current].sleep_ticks = ticks;
     }
     unlock_sched();
@@ -515,15 +524,11 @@ void schedule(void) {
     int core_id = apic_get_id();
     int old = current_tasks[core_id];
 
-    /* Release this CPU's ownership only while holding the scheduler
-     * lock. Blocking calls may have been woken before reaching schedule();
-     * clearing cpu here prevents another core from running the same task
-     * while it is still executing on this core. */
-    if (old != -1) {
-        if (tasks[old].state == TASK_RUNNING)
-            tasks[old].state = TASK_READY;
-        tasks[old].cpu = -1;
-    }
+    /* Keep the outgoing task assigned to this CPU until the assembly
+     * handoff has saved its context and moved ESP to the incoming stack.
+     * This prevents another core from restoring a half-saved context. */
+    if (old != -1 && tasks[old].state == TASK_RUNNING)
+        tasks[old].state = TASK_READY;
 
     /* Find next READY task (round-robin) */
     int next = -1;
@@ -587,12 +592,13 @@ void schedule(void) {
     
     tss_set_stack(core_id, 0x10, tasks[next].kernel_stack);
 
-    unlock_sched();
-    
+    uint32_t old_eflags = unlock_sched_deferred();
+
     static cpu_context_t dummy_ctx[MAX_APIC_IDS];
     cpu_context_t* old_ctx = (old != -1) ? &tasks[old].ctx : &dummy_ctx[core_id];
-    
-    context_switch(old_ctx, &tasks[next].ctx);
+    int* old_cpu = (old != -1) ? &tasks[old].cpu : 0;
+
+    context_switch(old_ctx, &tasks[next].ctx, old_cpu, old_eflags);
 
     /* This code resumes on a task's own stack after a later context switch;
      * the task that just stopped running is now safe to reap if unreferenced. */
