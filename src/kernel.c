@@ -511,9 +511,14 @@ static void fpu_init(void) {
 
 void init_thread(void) {
     extern int elf_load_and_run(const char*, const char*);
-    terminal_printf("[Kernel] Spawning userspace init daemon...\n");
-    elf_load_and_run("bin/init.elf", NULL);
-    for (;;) __asm__ volatile("hlt");
+    extern void com1_print(const char*);
+    com1_print("[BOOT] Userspace init thread entered.\n");
+    int pid = elf_load_and_run("bin/init.elf", NULL);
+    if (pid < 0)
+        com1_print("[BOOT] ERROR: Unable to create userspace init process.\n");
+    else
+        com1_print("[BOOT] Userspace init process created.\n");
+    for (;;) __asm__ volatile("sti; hlt");
 }
 
 /* ── kernel_main ─────────────────────────────────────────────────────────── */
@@ -884,7 +889,20 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     // ── OS Entry Point ──
     extern void installer_lvgl_init(void);
     installer_lvgl_init();
-    
+
+    /* The kernel entry task is now in its steady-state desktop loop. Start
+     * the first kernel thread so it can load the Ring 3 init process. Without
+     * this task, the userspace init daemon and its compositor/audio children
+     * are built into the initrd but never actually launched. */
+    {
+        extern void com1_print(const char*);
+        int init_pid = task_create("init", init_thread);
+        if (init_pid < 0)
+            com1_print("[BOOT] ERROR: Unable to schedule userspace init thread.\n");
+        else
+            com1_print("[BOOT] Userspace init thread scheduled.\n");
+    }
+
     for (;;) {
         extern void lv_timer_handler(void);
         lv_timer_handler();
