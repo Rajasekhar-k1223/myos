@@ -21,6 +21,7 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - Teardown rejects the kernel directory and the currently loaded CR3.
 - Fork performs its cross-CPU shootdown outside the scheduler lock, so another CPU can service the IPI instead of spinning with interrupts disabled.
 - TLB shootdown waits for bounded ICR delivery and acknowledgements from every other online CPU. A timeout is fail-stop: fork does not continue with potentially stale writable translations.
+- An AP enables interrupts before incrementing the online-AP count, and its scheduler timer starts only after publication. A CPU is therefore never counted as a shootdown target before it can receive the IPI.
 
 ## ELF load and exec rollback
 
