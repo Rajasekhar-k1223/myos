@@ -603,7 +603,7 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     }
     {
         char det[64];
-        uint32_t total_mb = (pmm_get_max_frames() * 4) / 1024;
+        uint32_t total_mb = pmm_get_max_frames() / 256u;
         snprintf(det, sizeof(det), "%u MB detected, %u frames",
                  total_mb, pmm_get_max_frames());
         boot_ok("PMM", det);
