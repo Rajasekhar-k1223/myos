@@ -386,7 +386,9 @@ void paging_register_tlb_handler(void) {
 }
 
 void paging_switch_directory(uint32_t* dir) {
-    asm volatile("mov %0, %%cr3" :: "r"(dir));
+    /* CR3 changes alter the address-space view; keep surrounding memory
+     * accesses ordered with respect to the hardware page-table switch. */
+    asm volatile("mov %0, %%cr3" :: "r"(dir) : "memory");
 }
 
 /* Page fault handler — hooked from ISR 14 */
