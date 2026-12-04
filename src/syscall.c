@@ -663,17 +663,50 @@ static void syscall_handler(struct registers* regs) {
             extern uint32_t vesa_get_fb_addr(void);
             extern uint32_t vesa_get_fb_size(void);
             task_t* cur_mmap = task_current();
-            uint32_t ret   = cur_mmap->mmap_next;
             uint32_t fb_phys = vesa_get_fb_addr();
             uint32_t fb_size = vesa_get_fb_size();
-            uint32_t pages = (fb_size + 4095) / 4096;
-
-            for (uint32_t i = 0; i < pages; i++) {
-                paging_map_page(cur_mmap->mmap_next, fb_phys + (i * 4096), 7);
-                cur_mmap->mmap_next += 4096;
+            if (!cur_mmap || !fb_phys || !fb_size) {
+                regs->eax = 0;
+                break;
             }
-            asm volatile("mov %%cr3, %%eax; mov %%eax, %%cr3" ::: "eax", "memory");
-            regs->eax = ret;
+
+            uint32_t phys_base = fb_phys & ~0xFFFu;
+            uint32_t offset = fb_phys & 0xFFFu;
+            uint64_t map_bytes = ((uint64_t)fb_size + offset + 0xFFFu) &
+                                 ~0xFFFULL;
+            uint64_t map_end = (uint64_t)cur_mmap->mmap_next + map_bytes;
+            if (map_end > 0x50000000ULL || map_end <= cur_mmap->mmap_next) {
+                regs->eax = 0;
+                break;
+            }
+
+            uint32_t ret = cur_mmap->mmap_next;
+            uint32_t pages = (uint32_t)(map_bytes / PMM_FRAME_SIZE);
+            uint32_t mapped = 0;
+            int ok = 1;
+            for (uint32_t i = 0; i < pages; ++i) {
+                uint32_t virt = ret + i * PMM_FRAME_SIZE;
+                uint32_t phys = phys_base + i * PMM_FRAME_SIZE;
+                if (paging_is_user_page_mapped(virt) ||
+                    !paging_try_map_page(virt, phys,
+                        7u | PAGING_PAGE_BORROWED)) {
+                    ok = 0;
+                    break;
+                }
+                ++mapped;
+            }
+            if (!ok) {
+                while (mapped) {
+                    --mapped;
+                    (void)paging_unmap_user_page(
+                        ret + mapped * PMM_FRAME_SIZE, 0);
+                }
+                regs->eax = 0;
+                break;
+            }
+
+            cur_mmap->mmap_next = (uint32_t)map_end;
+            regs->eax = ret + offset;
             break;
         }
         case 38: { // sys_get_fb_info
@@ -755,15 +788,47 @@ static void syscall_handler(struct registers* regs) {
             break;
         }
         case 44: { // sys_mmap_audio()
-            /* Map the 64KB dma_buf to 0x40000000 */
-            extern void paging_map_page(uint32_t virt, uint32_t phys, uint32_t flags);
+            /* Map the aligned 64 KiB DMA buffer into this process's mmap
+             * window as borrowed device memory; it is not PMM-owned. */
             extern uint8_t dma_buf[];
-            
-            uint32_t audio_phys = (uint32_t)dma_buf;
-            uint32_t virt = 0x40000000;
-            for (uint32_t i = 0; i < 16; i++) {
-                paging_map_page(virt + i*4096, audio_phys + i*4096, 7); /* User, RW, Present */
+            task_t* cur_audio = task_current();
+            uint32_t audio_phys = (uint32_t)(uintptr_t)dma_buf;
+            if (!cur_audio || (audio_phys & (PMM_FRAME_SIZE - 1u))) {
+                regs->eax = 0;
+                break;
             }
+
+            uint32_t virt = cur_audio->mmap_next;
+            uint64_t map_end = (uint64_t)virt + 16u * PMM_FRAME_SIZE;
+            if (virt < 0x40000000u || map_end > 0x50000000ULL) {
+                regs->eax = 0;
+                break;
+            }
+
+            uint32_t mapped = 0;
+            int ok = 1;
+            for (uint32_t i = 0; i < 16u; ++i) {
+                uint32_t page = virt + i * PMM_FRAME_SIZE;
+                if (paging_is_user_page_mapped(page) ||
+                    !paging_try_map_page(page,
+                        audio_phys + i * PMM_FRAME_SIZE,
+                        7u | PAGING_PAGE_BORROWED)) {
+                    ok = 0;
+                    break;
+                }
+                ++mapped;
+            }
+            if (!ok) {
+                while (mapped) {
+                    --mapped;
+                    (void)paging_unmap_user_page(
+                        virt + mapped * PMM_FRAME_SIZE, 0);
+                }
+                regs->eax = 0;
+                break;
+            }
+
+            cur_audio->mmap_next = (uint32_t)map_end;
             regs->eax = virt;
             break;
         }
