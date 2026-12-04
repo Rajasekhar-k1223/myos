@@ -327,6 +327,7 @@ void task_exit(void) {
     }
     uint32_t my_id = tasks[current].id;
     tasks[current].state = TASK_DEAD;
+    tasks[current].cpu = -1;
     if (task_count_n) task_count_n--;
     
     // Wake up anyone waiting for us
@@ -350,6 +351,7 @@ void task_sleep(uint32_t ms) {
     int current = current_tasks[apic_get_id()];
     if (current >= 0 && current < MAX_TASKS) {
         tasks[current].state = TASK_SLEEPING;
+        tasks[current].cpu = -1;
         tasks[current].sleep_ticks = ticks;
     }
     unlock_sched();
