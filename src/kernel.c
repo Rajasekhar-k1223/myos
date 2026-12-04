@@ -619,8 +619,10 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         boot_ok("PGN", det);
     }
 
-    kheap_init();
-    boot_ok("HEP", "32 MB kernel heap initialized");
+    if (kheap_init())
+        boot_ok("HEP", "Kernel heap initialized (contiguous backing)");
+    else
+        boot_ok("HEP", "Kernel heap unavailable - physical memory exhausted");
 
     /* ── Real-Time Clock ── */
     boot_section("Real-Time Clock");
