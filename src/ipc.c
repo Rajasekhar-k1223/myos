@@ -2,6 +2,7 @@
 #include "kernel.h"
 #include "string.h"
 #include "paging.h"
+#include "pmm.h"
 #include "task.h"
 
 /* ── Message queue table ─────────────────────────────────────────────────── */
