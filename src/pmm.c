@@ -203,13 +203,17 @@ void* pmm_alloc_frame(void) {
 /* Allocate a physically contiguous run for consumers such as the early heap,
  * which require one linear region rather than unrelated individual frames. */
 void* pmm_alloc_contiguous(uint32_t frame_count) {
+    if (!frame_count) return 0;
+
+    uint32_t flags = pmm_lock_irqsave();
     uint32_t alloc_limit = pmm_max_frames;
     if (alloc_limit > PMM_ALLOC_LIMIT_FRAMES)
         alloc_limit = PMM_ALLOC_LIMIT_FRAMES;
-    if (!frame_count || frame_count > alloc_limit)
+    if (frame_count > alloc_limit) {
+        pmm_unlock_irqrestore(flags);
         return 0;
+    }
 
-    uint32_t flags = pmm_lock_irqsave();
     uint32_t run_start = 0;
     uint32_t run_length = 0;
 
