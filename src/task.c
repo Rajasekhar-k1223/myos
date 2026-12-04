@@ -357,7 +357,8 @@ int task_waitpid(int pid) {
         return -1;
     }
 
-    tasks[current].state = TASK_SLEEPING;
+    tasks[current].state = TASK_WAITING;
+    tasks[current].cpu = -1;
     tasks[current].wait_pid = (uint32_t)pid;
     unlock_sched();
     
@@ -384,7 +385,7 @@ void task_exit(void) {
     
     // Wake up anyone waiting for us
     for (int i = 0; i < MAX_TASKS; i++) {
-        if (tasks[i].state == TASK_SLEEPING && tasks[i].wait_pid == my_id) {
+        if (tasks[i].state == TASK_WAITING && tasks[i].wait_pid == my_id) {
             tasks[i].state = TASK_READY;
             tasks[i].wait_pid = 0;
         }
