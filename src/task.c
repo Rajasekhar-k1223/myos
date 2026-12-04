@@ -235,6 +235,7 @@ int task_create(const char* name, void (*entry)(void)) {
     t->parent_id = task_getpid();
     t->state = TASK_READY;
     t->cpu   = -1;
+    t->affinity = -1; /* kernel threads may run on any online CPU */
     strncpy(t->name, name, TASK_NAME_LEN - 1);
 
     /*
