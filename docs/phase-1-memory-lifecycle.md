@@ -22,7 +22,8 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - Writable mappings shared by fork are marked copy-on-write; read-only mappings remain read-only.
 - COW reference-count saturation is fail-stop rather than silently under-counting owners, which could otherwise release a frame still in use.
 - A mapping with a positive shared-frame reference count releases one reference. A private PMM-owned user mapping without a shared reference releases its frame directly.
-- User mappings marked borrowed (framebuffer/MMIO/DMA) are copied verbatim across fork and are never reference-counted or returned to PMM during unmap/reap. Clone preflights all owned user frames before changing parent PTEs.
+- User mappings marked borrowed (framebuffer/MMIO/DMA and kernel-backed shared-memory segments) are copied verbatim across fork and are never reference-counted or returned to PMM during unmap/reap.
+- Shared-memory attach maps the aligned kernel-backed segment into the caller's user mmap window; detach removes the borrowed mapping without freeing the kernel-owned page. Clone preflights all owned user frames before changing parent PTEs.
 - Teardown rejects the kernel directory and the currently loaded CR3.
 - Fork performs its cross-CPU shootdown outside the scheduler lock, so another CPU can service the IPI instead of spinning with interrupts disabled.
 - TLB shootdown waits for bounded ICR delivery and acknowledgements from every other online CPU. A timeout is fail-stop: fork does not continue with potentially stale writable translations.
