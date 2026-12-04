@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #define MAX_CORES 16
+#define MAX_APIC_IDS 256
 
 extern uint32_t local_apic_base;
 extern uint8_t apic_ids[MAX_CORES];
