@@ -12,7 +12,8 @@ typedef enum {
     TASK_SLEEPING = 2,
     TASK_DEAD     = 3,
     TASK_ZOMBIE   = 4,
-    TASK_REAPING  = 5,
+    TASK_WAITING  = 5,
+    TASK_REAPING  = 6,
 } task_state_t;
 
 /* ── Saved CPU context (matches context_switch.S push order) ────────────── */
