@@ -90,7 +90,7 @@ void smp_init(void) {
         // Allocate a new stack for the AP
         uint32_t stack = (uint32_t)pmm_alloc_frame();
         if (!stack) {
-            terminal_printf("[SMP] Unable to allocate startup stack for AP %d; skipping.\\n",
+            terminal_printf("[SMP] Unable to allocate startup stack for AP %d; skipping.\n",
                             apic_ids[i]);
             continue;
         }
