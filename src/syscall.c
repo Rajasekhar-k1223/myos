@@ -41,6 +41,22 @@ struct open_file {
 };
 static struct open_file open_files[16] = {0};
 
+/* Copy a bounded NUL-terminated string from user memory before passing it to
+ * kernel subsystems. Reject unmapped/supervisor pages and unterminated input. */
+static int copy_user_cstring(char* dst, uint32_t capacity, uint32_t user_src) {
+    if (!dst || capacity == 0 || user_src == 0) return 0;
+    for (uint32_t i = 0; i < capacity; ++i) {
+        uint64_t address = (uint64_t)user_src + i;
+        if (address > 0xFFFFFFFFULL ||
+            !paging_user_range_readable((uint32_t)address, 1u))
+            return 0;
+        dst[i] = *(const volatile char*)(uintptr_t)(uint32_t)address;
+        if (dst[i] == '\\0') return 1;
+    }
+    dst[capacity - 1u] = '\\0';
+    return 0;
+}
+
 // System call handler
 static void syscall_handler(struct registers* regs) {
     extern void syscall_handler_dbg(struct registers* regs);
@@ -50,8 +66,11 @@ static void syscall_handler(struct registers* regs) {
 
     switch (syscall_no) {
         case 0: { // sys_print (legacy null-terminated string)
-            const char* msg = (const char*)regs->ebx;
-            if (!msg) break;
+            char msg[256];
+            if (!copy_user_cstring(msg, sizeof(msg), regs->ebx)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREEN, VGA_COLOR_BLACK));
             terminal_writestring(msg);
             terminal_setcolor(vga_entry_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLACK));
@@ -71,25 +90,39 @@ static void syscall_handler(struct registers* regs) {
             break;
         }
         case 3: { // sys_exec
-            const char* path = (const char*)regs->ebx;
-            const char* args = (const char*)regs->ecx;
-            regs->eax = task_exec(path, args, regs);
+            char path[128];
+            char args[256];
+            if (!copy_user_cstring(path, sizeof(path), regs->ebx) ||
+                (regs->ecx && !copy_user_cstring(args, sizeof(args), regs->ecx))) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
+            regs->eax = task_exec(path, regs->ecx ? args : 0, regs);
             break;
         }
         case 4: { // sys_read_file(name, buf, max_size) -> bytes_read
-            const char* name     = (const char*)regs->ebx;
-            uint8_t*    buf      = (uint8_t*)regs->ecx;
-            uint32_t    max_size = regs->edx;
-            if (!name || !buf) { regs->eax = (uint32_t)-1; break; }
+            char name[128];
+            uint8_t* buf = (uint8_t*)(uintptr_t)regs->ecx;
+            uint32_t max_size = regs->edx;
+            if (!copy_user_cstring(name, sizeof(name), regs->ebx) ||
+                !buf || max_size > 0x01000000u) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             int n = fat16_read_file(name, buf, max_size);
             regs->eax = (uint32_t)n;
             break;
         }
         case 5: { // sys_write_file(name, buf, size) -> bytes_written
-            const char*     name = (const char*)regs->ebx;
-            const uint8_t*  buf  = (const uint8_t*)regs->ecx;
-            uint32_t        size = regs->edx;
-            if (!name || !buf) { regs->eax = (uint32_t)-1; break; }
+            char name[128];
+            const uint8_t* buf = (const uint8_t*)(uintptr_t)regs->ecx;
+            uint32_t size = regs->edx;
+            if (!copy_user_cstring(name, sizeof(name), regs->ebx) ||
+                (!buf && size) || size > 0x01000000u ||
+                !paging_user_range_readable(regs->ecx, size)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             int n = fat16_write_file(name, buf, size);
             regs->eax = (uint32_t)n;
             break;
@@ -153,9 +186,13 @@ static void syscall_handler(struct registers* regs) {
             break;
         }
         case 7: { // sys_write_buf(buf, len) — length-aware console write
-            const char* buf = (const char*)regs->ebx;
-            uint32_t    len = regs->ecx;
+            const char* buf = (const char*)(uintptr_t)regs->ebx;
+            uint32_t len = regs->ecx;
             if (!buf || len == 0) break;
+            if (!paging_user_range_readable(regs->ebx, len)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
 
             // Write to terminal in bright white so it stands out
             terminal_setcolor(vga_entry_color(VGA_COLOR_WHITE, VGA_COLOR_BLACK));
@@ -167,7 +204,11 @@ static void syscall_handler(struct registers* regs) {
             break;
         }
         case 8: { // sys_open(path, flags)
-            const char* path = (const char*)regs->ebx;
+            char path[128];
+            if (!copy_user_cstring(path, sizeof(path), regs->ebx)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             int fd = -1;
             for (int i = 3; i < 16; i++) { // Reserve 0,1,2
                 if (!open_files[i].used) {
@@ -387,8 +428,12 @@ static void syscall_handler(struct registers* regs) {
         }
         case 19: { // sys_write(fd, buf, count)
             int fd = (int)regs->ebx;
-            const uint8_t* buf = (const uint8_t*)regs->ecx;
+            const uint8_t* buf = (const uint8_t*)(uintptr_t)regs->ecx;
             uint32_t count = regs->edx;
+            if ((!buf && count) || !paging_user_range_readable(regs->ecx, count)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             
             if (fd == 1 || fd == 2) {
                 if (!open_files[fd].used) {
@@ -623,10 +668,15 @@ static void syscall_handler(struct registers* regs) {
             break;
         }
         case 40: { // sys_spawn(filename, args)
-            const char* fname = (const char*)(uintptr_t)regs->ebx;
-            const char* args  = (const char*)(uintptr_t)regs->ecx;
+            char fname[128];
+            char args[256];
+            if (!copy_user_cstring(fname, sizeof(fname), regs->ebx) ||
+                (regs->ecx && !copy_user_cstring(args, sizeof(args), regs->ecx))) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             extern int elf_load_and_run(const char*, const char*);
-            regs->eax = (uint32_t)elf_load_and_run(fname, args);
+            regs->eax = (uint32_t)elf_load_and_run(fname, regs->ecx ? args : 0);
             break;
         }
         case 41: { // sys_getpid() — alias for apps
