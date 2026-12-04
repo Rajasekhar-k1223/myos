@@ -240,7 +240,9 @@ int task_create(const char* name, void (*entry)(void)) {
 /*
  * Create a new Ring 3 User Mode task.
  */
-int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory) {
+int task_create_user_with_tls(const char* name, uint32_t entry,
+                             uint32_t user_stack_top, uint32_t* page_directory,
+                             uint32_t tls_base) {
     if (!page_directory) return -1;
     lock_sched();
     task_t* t = alloc_slot();
@@ -256,6 +258,7 @@ int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, 
     strncpy(t->name, name, TASK_NAME_LEN - 1);
 
     t->page_directory = page_directory;
+    t->tls_base = tls_base;
     t->mmap_next = 0x40000000;
     t->brk       = 0x50000000;
     uint32_t* sp = (uint32_t*)(t->stack + TASK_STACK_SIZE);
@@ -282,6 +285,13 @@ int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, 
     int created_id = (int)t->id;
     unlock_sched();
     return created_id;
+}
+
+
+int task_create_user(const char* name, uint32_t entry,
+                     uint32_t user_stack_top, uint32_t* page_directory) {
+    return task_create_user_with_tls(name, entry, user_stack_top,
+                                     page_directory, 0);
 }
 
 extern void clone_context(cpu_context_t* ctx);
