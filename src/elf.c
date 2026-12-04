@@ -6,6 +6,8 @@
 #include "kernel.h"
 #include "task.h"
 
+extern uint32_t* kernel_page_directory;
+
 /* Allocate, clear, and map one user page. Keep the physical frame allocated
  * only after the page-table mapping succeeds. */
 static int elf_map_zero_page(uint32_t virt) {
