@@ -6,6 +6,7 @@
 int paging_init(void);
 void paging_map_page(uint32_t virt, uint32_t phys, uint32_t flags);
 int paging_try_map_page(uint32_t virt, uint32_t phys, uint32_t flags);
+int paging_is_user_page_mapped(uint32_t virt);
 void paging_switch_directory(uint32_t* dir);
 struct registers;
 void paging_page_fault_handler(uint32_t fault_addr, uint32_t error_code, struct registers* regs);
