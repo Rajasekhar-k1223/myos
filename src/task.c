@@ -48,6 +48,53 @@ static task_t* alloc_slot(void) {
     return 0;
 }
 
+/* Reap only after a task has stopped executing on every CPU. The scheduler
+ * changes current_tasks[] and CR3 while holding scheduler_lock, so the scan
+ * below cannot observe the middle of a context switch. Destruction happens
+ * outside the scheduler lock because PMM/paging operations may take locks. */
+static void reap_zombie_tasks(void) {
+    for (;;) {
+        int victim = -1;
+        uint32_t* directory = 0;
+
+        lock_sched();
+        for (int i = 0; i < MAX_TASKS; ++i) {
+            if (tasks[i].state != TASK_ZOMBIE || tasks[i].cpu != -1)
+                continue;
+
+            int active = 0;
+            for (int cpu = 0; cpu < 256; ++cpu) {
+                if (current_tasks[cpu] == i) {
+                    active = 1;
+                    break;
+                }
+            }
+            if (active) continue;
+
+            tasks[i].state = TASK_REAPING;
+            directory = tasks[i].page_directory;
+            victim = i;
+            break;
+        }
+        unlock_sched();
+
+        if (victim < 0) return;
+
+        /* Kernel threads share the kernel directory; only cloned user
+         * address spaces own private page tables and user frames. */
+        if (directory && directory != kernel_page_directory)
+            (void)paging_destroy_directory(directory);
+
+        lock_sched();
+        if (tasks[victim].state == TASK_REAPING) {
+            tasks[victim].page_directory = 0;
+            tasks[victim].state = TASK_DEAD;
+            tasks[victim].cpu = -1;
+        }
+        unlock_sched();
+    }
+}
+
 /* ── Public API ──────────────────────────────────────────────────────────── */
 
 task_t* task_current(void) {
@@ -71,7 +118,9 @@ uint32_t task_count(void) {
     uint32_t n = 0;
     lock_sched();
     for (int i = 0; i < MAX_TASKS; i++)
-        if (tasks[i].state != TASK_DEAD) n++;
+        if (tasks[i].state != TASK_DEAD &&
+            tasks[i].state != TASK_ZOMBIE &&
+            tasks[i].state != TASK_REAPING) n++;
     unlock_sched();
     return n;
 }
@@ -326,7 +375,9 @@ void task_exit(void) {
         for (;;) __asm__ volatile("cli; hlt");
     }
     uint32_t my_id = tasks[current].id;
-    tasks[current].state = TASK_DEAD;
+    /* Keep the slot unavailable until a different task is running and the
+     * old address space/stack can be safely reclaimed. */
+    tasks[current].state = TASK_ZOMBIE;
     tasks[current].cpu = -1;
     if (task_count_n) task_count_n--;
     
@@ -455,6 +506,10 @@ void schedule(void) {
     cpu_context_t* old_ctx = (old != -1) ? &tasks[old].ctx : &dummy_ctx[core_id];
     
     context_switch(old_ctx, &tasks[next].ctx);
+
+    /* This code resumes on a task's own stack after a later context switch;
+     * the task that just stopped running is now safe to reap if unreferenced. */
+    reap_zombie_tasks();
 }
 
 void task_check_signals(struct registers* regs) {
