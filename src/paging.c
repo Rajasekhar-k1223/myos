@@ -13,6 +13,7 @@ uint32_t* kernel_page_directory;
 #define PTE_COW 0x200u
 #define PTE_USER 0x004u
 #define PTE_WRITABLE 0x002u
+#define PTE_BORROWED 0x400u
 
 /* Number of live user PTE mappings participating in COW for each frame. */
 static uint8_t cow_refs[PMM_MAX_FRAMES];
@@ -22,6 +23,11 @@ static inline uint8_t cow_ref_read(uint32_t frame) {
 }
 
 static void cow_ref_add_mapping(uint32_t frame) {
+    if (frame >= PMM_MAX_FRAMES) {
+        extern void com1_print(const char*);
+        com1_print("[PAGING] FATAL: COW reference requested for unmanaged frame.\\n");
+        for (;;) asm volatile("cli; hlt");
+    }
     uint8_t old_value, new_value;
     do {
         old_value = cow_ref_read(frame);
@@ -213,7 +219,7 @@ int paging_unmap_user_page(uint32_t virt, int release_frame) {
     pt[ptindex] = 0;
     asm volatile("invlpg (%0)" :: "r"(virt) : "memory");
 
-    if (release_frame) {
+    if (release_frame && !(pte & PTE_BORROWED)) {
         uint32_t phys = pte & ~0xFFFu;
         if (cow_count(phys) > 0) cow_dec(phys);
         else pmm_free_frame((void*)(uintptr_t)phys);
@@ -351,8 +357,39 @@ uint32_t* paging_clone_directory(void) {
         dir[i] = (uint32_t)(uintptr_t)child_pt | (active_dir[i] & 0xFFFu);
     }
 
-    /* Clone private tables. Only writable user mappings become COW; existing
-     * read-only pages stay read-only and supervisor mappings stay untouched. */
+    /* Validate ownership before touching parent PTEs or reference counts.
+     * Device/MMIO mappings are explicitly borrowed and are copied verbatim. */
+    for (uint32_t i = 0; i < 1024u; ++i) {
+        if (!(dir[i] & 1u)) continue;
+        if ((kernel_page_directory[i] & 1u) &&
+            !(active_dir[i] & PTE_USER) &&
+            ((active_dir[i] & ~0xFFFu) ==
+             (kernel_page_directory[i] & ~0xFFFu)))
+            continue;
+        uint32_t* src_pt = (uint32_t*)(uintptr_t)(active_dir[i] & ~0xFFFu);
+        for (uint32_t j = 0; j < 1024u; ++j) {
+            uint32_t pte = src_pt[j];
+            if (!(pte & 1u) || !(pte & PTE_USER) ||
+                (pte & PTE_BORROWED))
+                continue;
+            if (((pte & ~0xFFFu) >> 12) >= PMM_MAX_FRAMES) {
+                for (uint32_t k = 0; k < 1024u; ++k) {
+                    if (!(dir[k] & 1u)) continue;
+                    if ((kernel_page_directory[k] & 1u) &&
+                        !(active_dir[k] & PTE_USER) &&
+                        ((dir[k] & ~0xFFFu) ==
+                         (kernel_page_directory[k] & ~0xFFFu)))
+                        continue;
+                    pmm_free_frame((void*)(uintptr_t)(dir[k] & ~0xFFFu));
+                }
+                pmm_free_frame(dir);
+                return 0;
+            }
+        }
+    }
+
+    /* Clone private tables. Only writable owned user mappings become COW;
+     * borrowed device mappings are shared verbatim without PMM ownership. */
     for (uint32_t i = 0; i < 1024u; ++i) {
         if (!(dir[i] & 1u)) continue;
         if ((kernel_page_directory[i] & 1u) &&
@@ -365,10 +402,11 @@ uint32_t* paging_clone_directory(void) {
         uint32_t* dst_pt = (uint32_t*)(uintptr_t)(dir[i] & ~0xFFFu);
         for (uint32_t j = 0; j < 1024u; ++j) {
             uint32_t pte = src_pt[j];
-            if ((pte & 1u) && (pte & PTE_USER)) {
+            if ((pte & 1u) && (pte & PTE_USER) &&
+                !(pte & PTE_BORROWED)) {
                 uint32_t frame = (pte & ~0xFFFu) >> 12;
-                /* Every user frame shared by parent and child needs lifetime
-                 * accounting, including immutable read-only mappings. */
+                /* Every PMM-owned user frame shared by parent and child needs
+                 * lifetime accounting, including immutable read-only pages. */
                 cow_ref_add_mapping(frame);
                 if ((pte & PTE_WRITABLE) || (pte & PTE_COW)) {
                     pte = (pte & ~PTE_WRITABLE) | PTE_COW;
@@ -413,7 +451,8 @@ int paging_destroy_directory(uint32_t* dir) {
         uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
         for (uint32_t j = 0; j < 1024u; ++j) {
             uint32_t pte = pt[j];
-            if (!(pte & 1u) || !(pte & PTE_USER)) continue;
+            if (!(pte & 1u) || !(pte & PTE_USER) ||
+                (pte & PTE_BORROWED)) continue;
             uint32_t phys = pte & ~0xFFFu;
             if (cow_count(phys) > 0)
                 cow_dec(phys);
