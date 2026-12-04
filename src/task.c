@@ -122,7 +122,14 @@ void task_create_idle(uint8_t core_id) {
     int tid = task_create("idle", idle_thread);
     if (tid >= 0) {
         lock_sched();
-        tasks[tid].affinity = core_id; // bind to this core
+        /* task_create returns a PID, not a TCB array index. */
+        for (int i = 0; i < MAX_TASKS; ++i) {
+            if (tasks[i].id == (uint32_t)tid &&
+                tasks[i].state != TASK_DEAD) {
+                tasks[i].affinity = core_id;
+                break;
+            }
+        }
         unlock_sched();
     }
 }
