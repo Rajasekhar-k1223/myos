@@ -6,6 +6,7 @@
 int paging_init(void);
 void paging_map_page(uint32_t virt, uint32_t phys, uint32_t flags);
 int paging_try_map_page(uint32_t virt, uint32_t phys, uint32_t flags);
+int paging_unmap_user_page(uint32_t virt, int release_frame);
 int paging_is_user_page_mapped(uint32_t virt);
 int paging_set_user_page_writable(uint32_t virt, int writable);
 void paging_switch_directory(uint32_t* dir);
