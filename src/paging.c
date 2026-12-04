@@ -110,6 +110,29 @@ int paging_is_user_page_mapped(uint32_t virt) {
     return (pte & 0x005u) == 0x005u;
 }
 
+/* Apply final write permission to a present user mapping after the ELF
+ * loader has finished copying file contents. A remaining COW mapping stays
+ * COW when the segment is writable; it must never bypass reference tracking. */
+int paging_set_user_page_writable(uint32_t virt, int writable) {
+    uint32_t* dir = paging_get_current_dir();
+    if (!dir) return 0;
+    uint32_t pde = dir[virt >> 22];
+    if (!(pde & 1u) || !(pde & PTE_USER)) return 0;
+    uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
+    uint32_t index = (virt >> 12) & 0x03FFu;
+    uint32_t pte = pt[index];
+    if (!(pte & 1u) || !(pte & PTE_USER)) return 0;
+
+    if (writable) {
+        if (!(pte & PTE_COW)) pte |= PTE_WRITABLE;
+    } else {
+        pte &= ~(PTE_WRITABLE | PTE_COW);
+    }
+    pt[index] = pte;
+    asm volatile("invlpg (%0)" :: "r"(virt) : "memory");
+    return 1;
+}
+
 int paging_try_map_page(uint32_t virt, uint32_t phys, uint32_t flags) {
     return paging_map_page_in(paging_get_current_dir(), virt, phys, flags);
 }
