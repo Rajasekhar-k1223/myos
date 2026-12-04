@@ -155,9 +155,9 @@ initrd/bin/terminal.elf: src/coreutils/terminal.c src/libc/libc_user.o src/libc/
 	mkdir -p initrd/bin
 	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/terminal.c src/libc/libc_user.o -o $@
 
-initrd/bin/audio.elf: src/coreutils/audio.c src/libc/crt0.o
+initrd/bin/audio.elf: src/coreutils/audio.c src/libc/libc_user.o src/libc/crt0.o
 	mkdir -p initrd/bin
-	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o $< -o $@
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o $< src/libc/libc_user.o -o $@
 
 elsea.iso: elsea.bin disk.img hello.elf initrd/c4.elf initrd/test_pipe.elf initrd/bin/ls.elf initrd/bin/cat.elf initrd/bin/echo.elf initrd/bin/init.elf initrd/bin/compositor.elf initrd/bin/terminal.elf initrd/bin/audio.elf
 	mkdir -p isodir/boot/grub
