@@ -105,7 +105,7 @@ void paging_map_page(uint32_t virt, uint32_t phys, uint32_t flags) {
 }
 
 int paging_init(void) {
-    kernel_page_directory = NULL;
+    kernel_page_directory = 0;
     uint32_t* new_dir = (uint32_t*)pmm_alloc_frame();
     if (!new_dir) return 0;
     memset(new_dir, 0, PMM_FRAME_SIZE);
@@ -159,10 +159,10 @@ int paging_init(void) {
 
 uint32_t* paging_clone_directory(void) {
     uint32_t* active_dir = paging_get_current_dir();
-    if (!active_dir || !kernel_page_directory) return NULL;
+    if (!active_dir || !kernel_page_directory) return 0;
 
     uint32_t* dir = (uint32_t*)pmm_alloc_frame();
-    if (!dir) return NULL;
+    if (!dir) return 0;
     memset(dir, 0, PMM_FRAME_SIZE);
 
     /* Allocate all private page tables before changing any parent PTE. This
