@@ -29,6 +29,7 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - The mmap allocator rejects ranges outside its reserved window and refuses to replace an existing user mapping.
 - If any frame allocation or page mapping fails, every page installed by that call is unmapped and its owned frame is released; `mmap_next` advances only after the complete request succeeds.
 - Empty private user page tables are released when their final mapping is removed.
+- `sbrk` uses signed 64-bit range validation, rolls back partial growth on allocation failure, and releases whole pages when the break shrinks.
 
 ## ELF load and exec rollback
 
