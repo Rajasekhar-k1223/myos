@@ -758,14 +758,19 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
      * splash so that all boot logs render direct-to-front-FB with no blink. */
 
     // Initialize Networking, Audio, USB
+    extern void com1_print(const char*);
+    com1_print("[BOOTDIAG] Starting RTL8139 init.\n");
     rtl8139_init();
+    com1_print("[BOOTDIAG] RTL8139 init returned.\n");
     sb16_init();
+    com1_print("[BOOTDIAG] SB16 init returned.\n");
     /* AC97 fallback: init after SB16 so hardware can coexist; ac97_init()
        returns 0 if not found, 1 if present — no-op if SB16 already handled audio */
     {
         extern int ac97_init(void);
         if (ac97_init())
             terminal_printf("[AC97] AC'97 audio controller detected as secondary backend\n");
+        com1_print("[BOOTDIAG] AC97 init returned.\n");
     }
     //uhci_init();
 
@@ -773,30 +778,39 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     {
         extern void vfs_init(void);
         vfs_init();
+        com1_print("[BOOTDIAG] VFS init returned.\n");
     }
 
     /* i18n */
     { extern void i18n_init(void); i18n_init(); }
+    com1_print("[BOOTDIAG] I18N init returned.\n");
 
     /* TPM */
     { extern void tpm_init(void); tpm_init(); }
+    com1_print("[BOOTDIAG] TPM init returned.\n");
 
     /* FDE */
     { extern void fde_init(void); fde_init(); }
+    com1_print("[BOOTDIAG] FDE init returned.\n");
 
 
     /* Voice assistant */
     { extern void voice_init(void); voice_init(); }
+    com1_print("[BOOTDIAG] Voice init returned.\n");
 
     /* Bluetooth */
     { extern void bluetooth_init(void); bluetooth_init(); }
+    com1_print("[BOOTDIAG] Bluetooth init returned.\n");
 
     /* OTA + Package manager */
     { extern void ota_init(void); ota_init(); }
+    com1_print("[BOOTDIAG] OTA init returned.\n");
     { extern void pkg_init(void); pkg_init(); }
+    com1_print("[BOOTDIAG] Package manager init returned.\n");
 
     /* TLS engine */
     { extern void ssl_init(void); ssl_init(); }
+    com1_print("[BOOTDIAG] SSL init returned.\n");
 
     // Initialize TTF
     size_t font_size;
@@ -806,11 +820,14 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     } else {
         terminal_printf("[TTF] Error: font.ttf not found in initrd\n");
     }
+    com1_print("[BOOTDIAG] TTF init stage returned.\n");
 
     /* Enable double-buffering now — all boot logs are on front FB already.
      * wm_init() allocates the backbuffer (which copies current front FB),
      * so the first splash swap produces no visual jump. */
+    com1_print("[BOOTDIAG] Starting window manager init.\n");
     wm_init();
+    com1_print("[BOOTDIAG] Window manager init returned.\n");
 
     /* Boot complete — silence terminal before the graphical splash */
     terminal_quiet = 1;
@@ -835,6 +852,7 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         extern int   keyboard_has_key(void);
         extern void  keyboard_flush(void);
 
+        com1_print("[BOOTDIAG] Starting boot splash.\n");
         keyboard_flush();   /* drain stale boot keypresses */
 
         /* Try GIF first (confirmed working), bsplash as fallback. */
@@ -883,12 +901,15 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
             }
         }
     }
+    com1_print("[BOOTDIAG] Boot splash finished.\n");
     extern void lv_desktop_init(void);
     lv_desktop_init();
+    com1_print("[BOOTDIAG] Desktop init returned.\n");
 
     // ── OS Entry Point ──
     extern void installer_lvgl_init(void);
     installer_lvgl_init();
+    com1_print("[BOOTDIAG] Installer UI init returned.\n");
 
     /* The kernel entry task is now in its steady-state desktop loop. Start
      * the first kernel thread so it can load the Ring 3 init process. Without
