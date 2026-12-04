@@ -63,8 +63,10 @@ void ap_main(void) {
 }
 
 void smp_init(void) {
+    extern void com1_print(const char*);
     if (num_cores <= 1) {
         terminal_printf("[SMP] No APs to boot.\n");
+        com1_print("[SMP] Single-core configuration; no AP startup required.\n");
         return;
     }
 
@@ -111,5 +113,17 @@ void smp_init(void) {
         terminal_printf("\n[SMP] Finished waiting for AP %d.\n", apic_ids[i]);
     }
     
-    terminal_printf("[SMP] %d APs active.\n", ap_count);
+    /* Wait a bounded period for APs to finish GDT/IDT/LAPIC and
+     * scheduler-slot initialization. */
+    uint32_t wait_budget = 200000000u;
+    while (ap_count < (num_cores - 1) && wait_budget--) {
+        asm volatile("pause");
+    }
+
+    terminal_printf("[SMP] %d APs active.\\n", ap_count);
+    if (ap_count >= (num_cores - 1)) {
+        com1_print("[SMP] All application processors online.\\n");
+    } else {
+        com1_print("[SMP] AP startup incomplete.\\n");
+    }
 }
