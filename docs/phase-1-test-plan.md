@@ -5,7 +5,7 @@ This plan is for the development branch `phase-1/kernel-stability`. It separates
 ## Current development guardrails
 
 - Keep all work on `phase-1/kernel-stability`; do not merge to `main` without explicit approval.
-- QEMU boot and SMP tests are intentionally deferred until the development pass is complete.
+- QEMU boot and SMP smoke tests run automatically on pushes to `phase-1/kernel-stability`; a manual dispatch can also enable them.
 - Bundled user applications are linked statically because the kernel currently rejects `PT_DYNAMIC`.
 - The current writable user-buffer validator rejects COW pages. A COW-aware copy-to-user path is still required.
 
@@ -23,7 +23,7 @@ This plan is for the development branch `phase-1/kernel-stability`. It separates
 
 ## Stage B — emulator boot checks (after development freeze)
 
-Use the CI workflow's manual dispatch input `run_qemu_tests=true`. It runs 1-, 2-, and 4-vCPU boot smoke tests and checks serial output for:
+The CI workflow automatically runs 1-, 2-, and 4-vCPU boot smoke tests on every push to `phase-1/kernel-stability`. A manual dispatch can rerun them with `run_qemu_tests=true`. The workflow checks serial output for:
 - PMM self-test completion
 - paging initialization
 - kernel heap initialization
@@ -34,7 +34,7 @@ Use the CI workflow's manual dispatch input `run_qemu_tests=true`. It runs 1-, 2
 
 The test is a boot smoke test, not a complete process, filesystem, GUI, or driver test. Review and preserve the `qemu-serial-log` artifact.
 
-For a local Linux build environment, `make run` starts the ISO with four virtual CPUs, a serial console, and emulated disk/network/audio devices. Use `make debug` for a GDB-stopped boot. Do not run these targets during the development-only period.
+For a local Linux build environment, `make run` starts the ISO with four virtual CPUs, a serial console, and emulated disk/network/audio devices. Use `make debug` for a GDB-stopped boot. Use these targets only in a disposable emulator environment; they do not write to a host disk unless you explicitly attach one.
 
 ## Stage C — spare x86 PC boot (after emulator checks)
 
