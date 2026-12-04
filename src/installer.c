@@ -202,6 +202,8 @@ void installer_timer_cb(void* t) {
 }
 
 void installer_lvgl_init(void) {
+    extern void com1_print(const char*);
+    com1_print("[BOOTDIAG] Installer UI init entered.\n");
     static int lvgl_inited = 0;
     if (lvgl_inited) return;
     lvgl_inited = 1;
@@ -211,7 +213,9 @@ void installer_lvgl_init(void) {
     extern void lv_indev_set_group(void*, void*);
     extern void* indev_keypad;
     void* group = lv_group_create();
+    if (!group) { com1_print("[BOOTDIAG] Installer group allocation failed.\n"); return; }
     lv_group_set_default(group);
+    com1_print("[BOOTDIAG] Installer input group ready.\n");
     if (indev_keypad) {
         lv_indev_set_group(indev_keypad, group);
     }
@@ -221,7 +225,9 @@ void installer_lvgl_init(void) {
     lv_obj_set_style_bg_opa(scr, 0, 0);
 
     void* win = lv_obj_create(scr);
+    if (!win) { com1_print("[BOOTDIAG] Installer window allocation failed.\n"); return; }
     g_installer_win = win;
+    com1_print("[BOOTDIAG] Installer window created.\n");
     lv_obj_set_size(win, 700, 500); 
     lv_obj_align(win, 9 /* LV_ALIGN_CENTER */, 0, 0);
     lv_obj_set_style_bg_color(win, 0xFF101520, 0);
@@ -252,6 +258,8 @@ void installer_lvgl_init(void) {
     // Removed internal background image to allow full-screen blurred elsea_bg.bmp to show through
     // Dark overlay for legibility (dimming the bright background)
     void* overlay = lv_obj_create(win);
+    if (!overlay) { com1_print("[BOOTDIAG] Installer overlay allocation failed.\n"); return; }
+    com1_print("[BOOTDIAG] Installer overlay created.\n");
     lv_obj_set_size(overlay, 700, 500);
     lv_obj_align(overlay, 9 /* LV_ALIGN_CENTER */, 0, 0);
     lv_obj_set_style_bg_color(overlay, 0x000000, 0);
@@ -316,6 +324,7 @@ void installer_lvgl_init(void) {
     extern void bmp_load_to_buffer_scaled(const char*, uint32_t*, int, int, int, int, int, int);
     static uint32_t phoenix_buf[180 * 180];
     bmp_load_to_buffer_scaled("phoenix-hd.bmp", phoenix_buf, 180, 180, 0, 0, 180, 180);
+    com1_print("[BOOTDIAG] Installer phoenix image loaded.\n");
     for(int i = 0; i < 180 * 180; i++) {
         uint32_t c = phoenix_buf[i];
         uint8_t r = (c >> 16) & 0xFF;
@@ -371,6 +380,7 @@ void installer_lvgl_init(void) {
     char* dyn_lang_options = (char*)kmalloc(256);
     extern char* strcpy(char*, const char*);
     extern char* strcat(char*, const char*);
+    if (!dyn_lang_options) { com1_print("[BOOTDIAG] Installer language options allocation failed.\n"); return; }
     strcpy(dyn_lang_options, "English (United States)\n");
     strcat(dyn_lang_options, "English (United Kingdom)\n");
     strcat(dyn_lang_options, "Spanish\n");
@@ -380,6 +390,7 @@ void installer_lvgl_init(void) {
 
     extern void lv_dropdown_set_options(void*, const char*);
     lv_dropdown_set_options(lang_dd, dyn_lang_options);
+    com1_print("[BOOTDIAG] Installer language dropdown ready.\n");
     
     lv_obj_set_style_text_font(lang_dd, &lv_font_inter_500_16, 0);
     lv_obj_set_size(lang_dd, 250, 45);
@@ -412,6 +423,7 @@ void installer_lvgl_init(void) {
     g_kbd_dd = kbd_dd;
 
     char* dyn_kbd_options = (char*)kmalloc(256);
+    if (!dyn_kbd_options) { com1_print("[BOOTDIAG] Installer keyboard options allocation failed.\n"); return; }
     strcpy(dyn_kbd_options, "US English\n");
     strcat(dyn_kbd_options, "UK English\n");
     strcat(dyn_kbd_options, "Spanish (QWERTY)\n");
@@ -419,6 +431,7 @@ void installer_lvgl_init(void) {
     strcat(dyn_kbd_options, "German (QWERTZ)");
 
     lv_dropdown_set_options(kbd_dd, dyn_kbd_options);
+    com1_print("[BOOTDIAG] Installer keyboard dropdown ready.\n");
 
     lv_obj_set_style_text_font(kbd_dd, &lv_font_inter_500_16, 0);
     lv_obj_set_size(kbd_dd, 250, 45);
@@ -454,7 +467,8 @@ void installer_lvgl_init(void) {
     extern void lv_obj_set_style_outline_pad(void*, int, int);
 
     void* next_btn = lv_btn_create(win);
-    lv_obj_set_size(next_btn, 10193 /* LV_SIZE_CONTENT */, 42);  // flexible width
+    if (!next_btn) { com1_print("[BOOTDIAG] Installer next button allocation failed.\n"); return; }
+    lv_obj_set_size(next_btn, 120, 42);
     extern void lv_obj_set_style_pad_left(void*, int, int);
     extern void lv_obj_set_style_pad_right(void*, int, int);
     lv_obj_set_style_pad_left(next_btn, 30, 0);
@@ -553,6 +567,7 @@ void installer_lvgl_init(void) {
         lv_group_add_obj(def_group, kbd_dd);
         lv_group_add_obj(def_group, next_btn);
     }
+    com1_print("[BOOTDIAG] Installer UI init completed.\n");
 }
 
 void installer_run(void) {

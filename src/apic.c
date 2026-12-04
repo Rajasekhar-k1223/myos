@@ -70,15 +70,63 @@ void apic_eoi(void) {
     apic_write(APIC_EOI_REG, 0);
 }
 
-/* Send TLB-shootdown IPI (vector 0x3E) to all other APIC cores. */
-void apic_send_tlb_shootdown(void) {
-    if (!local_apic_base) return;
-    /* Destination shorthand = 0b11 (All Excluding Self), Fixed delivery, vector 0x3E */
+/* TLB shootdowns are serialized so the shared acknowledgement counter
+ * cannot mix acknowledgements from concurrent requests. */
+static volatile uint32_t tlb_shootdown_lock;
+static volatile uint32_t tlb_shootdown_acks;
+extern volatile int ap_count;
+
+/* Called by the vector 0x3E handler after its local CR3 reload. */
+void apic_tlb_shootdown_ack(void) {
+    __sync_fetch_and_add(&tlb_shootdown_acks, 1u);
+}
+
+/* Send TLB-shootdown IPI to every other online core. Return failure rather
+ * than silently allowing callers to reuse memory without remote invalidation. */
+int apic_send_tlb_shootdown(void) {
+    uint32_t flags;
+    asm volatile("pushfl; popl %0; cli" : "=r"(flags) :: "memory");
+    while (__sync_lock_test_and_set(&tlb_shootdown_lock, 1u)) {
+        /* A concurrent shootdown may be waiting for this CPU's IPI ACK.
+         * Temporarily accept interrupts while contending for the lock. */
+        asm volatile("sti" ::: "memory");
+        while (tlb_shootdown_lock) asm volatile("pause");
+        asm volatile("cli" ::: "memory");
+    }
+
+    int expected = ap_count;
+    if (expected < 0) expected = 0;
+    if (!local_apic_base) {
+        __sync_lock_release(&tlb_shootdown_lock);
+        if (flags & (1u << 9)) asm volatile("sti" ::: "memory");
+        return expected == 0;
+    }
+
+    if (expected == 0) {
+        __sync_lock_release(&tlb_shootdown_lock);
+        if (flags & (1u << 9)) asm volatile("sti" ::: "memory");
+        return 1;
+    }
+
+    tlb_shootdown_acks = 0;
     apic_write(APIC_ICR_HIGH, 0);
     apic_write(APIC_ICR_LOW, (3u << 18) | 0x00004000 | 0x3E);
-    /* Wait for delivery */
-    while (apic_read(APIC_ICR_LOW) & (1u << 12))
+
+    /* Bound both ICR delivery and remote-handler acknowledgement waits. */
+    uint32_t budget = 100000000u;
+    while ((apic_read(APIC_ICR_LOW) & (1u << 12)) && budget--)
         asm volatile("pause");
+
+    int delivered = !(apic_read(APIC_ICR_LOW) & (1u << 12));
+    budget = 100000000u;
+    while (delivered && tlb_shootdown_acks < (uint32_t)expected && budget--)
+        asm volatile("pause");
+
+    int complete = delivered &&
+                   tlb_shootdown_acks >= (uint32_t)expected;
+    __sync_lock_release(&tlb_shootdown_lock);
+    if (flags & (1u << 9)) asm volatile("sti" ::: "memory");
+    return complete;
 }
 
 void apic_timer_init(void) {

@@ -12,4 +12,5 @@ struct registers {
 typedef void (*isr_t)(struct registers*);
 
 void idt_init(void);
+void interrupts_enable(void);
 void register_interrupt_handler(uint8_t n, isr_t handler);

@@ -3,7 +3,8 @@
 .section .text
 
 /*
- * void context_switch(cpu_context_t* old, cpu_context_t* new);
+ * void context_switch(cpu_context_t* old, cpu_context_t* new,
+ *                     int* old_cpu, uint32_t old_eflags);
  *
  * Save current CPU registers into *old, then restore from *new.
  * cpu_context_t layout (must match task.h):
@@ -20,9 +21,9 @@
  */
 .global context_switch
 context_switch:
-    /* Arguments: [esp+4] = old ctx ptr, [esp+8] = new ctx ptr */
-    mov  4(%esp),  %eax      /* eax = old */
-    mov  8(%esp),  %ecx      /* ecx = new */
+    /* Arguments: old ctx, new ctx, outgoing task cpu pointer, old EFLAGS */
+    mov  4(%esp),  %eax      /* eax = old context */
+    mov  8(%esp),  %ecx      /* ecx = new context */
 
     /* ── Save old task ── */
     mov  %edi,  0(%eax)
@@ -31,15 +32,19 @@ context_switch:
     mov  %esp, 12(%eax)
     mov  %ebx, 16(%eax)
     mov  %edx, 20(%eax)
-    /* skip ecx (used as new-ptr), save caller's ecx via the stack */
-    mov  %eax, 28(%eax)      /* save eax (will be overwritten on restore) */
+    /* EAX and ECX are caller-saved under the i386 C ABI. The switch routine
+     * uses them as scratch registers, so they are intentionally not preserved. */
+    movl $0, 24(%eax)
+    movl $0, 28(%eax)
     /* save return address as EIP */
     mov  (%esp), %edx
     mov  %edx,  32(%eax)
-    /* save EFLAGS */
-    pushf
-    pop  %edx
+    /* Preserve the flags captured before scheduler_lock disabled IF. */
+    mov  16(%esp), %edx
     mov  %edx,  36(%eax)
+
+    /* Keep the outgoing CPU pointer until after ESP leaves the old stack. */
+    mov  12(%esp), %eax
 
     /* ── Restore new task ── */
     mov   0(%ecx), %edi
@@ -47,11 +52,16 @@ context_switch:
     mov   8(%ecx), %ebp
     mov  16(%ecx), %ebx
     mov  20(%ecx), %edx
-    /* restore EFLAGS */
+    /* Install the incoming stack before releasing the outgoing task's CPU
+     * ownership. A reaper/other CPU may act as soon as cpu becomes -1. */
+    mov  12(%ecx), %esp
+    test %eax, %eax
+    jz 1f
+    movl $-1, (%eax)
+1:
+    /* Restore IF only after the new stack is active. */
     push 36(%ecx)
     popf
-    /* restore stack pointer */
-    mov  12(%ecx), %esp
     /* jump to caller by popping return address from restored stack */
     ret
 

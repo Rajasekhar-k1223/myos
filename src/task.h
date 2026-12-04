@@ -11,6 +11,9 @@ typedef enum {
     TASK_READY    = 1,
     TASK_SLEEPING = 2,
     TASK_DEAD     = 3,
+    TASK_ZOMBIE   = 4,
+    TASK_WAITING  = 5,
+    TASK_REAPING  = 6,
 } task_state_t;
 
 /* ── Saved CPU context (matches context_switch.S push order) ────────────── */
@@ -31,7 +34,7 @@ typedef struct {
 /* ── Task Control Block ──────────────────────────────────────────────────── */
 #define TASK_STACK_SIZE  8192   /* 8 KB per task */
 #define TASK_NAME_LEN      16
-#define MAX_TASKS           8
+#define MAX_TASKS          32
 
 typedef struct task {
     cpu_context_t  ctx;
@@ -60,6 +63,7 @@ void     tasking_init_ap(void);
 void     task_create_idle(uint8_t core_id);
 int      task_create(const char* name, void (*entry)(void));
 int      task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory);
+int      task_create_user_with_tls(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory, uint32_t tls_base);
 int      task_fork(struct registers* regs);
 void     task_exit(void);
 void     task_sleep(uint32_t ms);
