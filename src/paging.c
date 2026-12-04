@@ -322,6 +322,12 @@ void paging_page_fault_handler(uint32_t fault_addr, uint32_t error_code, struct 
     if (frame >= PMM_MAX_FRAMES) { task_exit(); return; }
 
     uint8_t refs = cow_ref_read(frame);
+    /* A COW marker without a live reference count indicates corrupted or
+     * stale mapping metadata. Do not turn it into a writable page. */
+    if (!refs) {
+        task_exit();
+        return;
+    }
     if (refs > 1u) {
         uint32_t new_phys = (uint32_t)(uintptr_t)pmm_alloc_frame();
         if (!new_phys) { task_exit(); return; }
