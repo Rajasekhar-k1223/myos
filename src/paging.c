@@ -194,7 +194,7 @@ uint32_t* paging_clone_directory(void) {
                     pmm_free_frame((void*)(uintptr_t)(dir[j] & ~0xFFFu));
             }
             pmm_free_frame(dir);
-            return NULL;
+            return 0;
         }
         memset(child_pt, 0, PMM_FRAME_SIZE);
         dir[i] = (uint32_t)(uintptr_t)child_pt | (active_dir[i] & 0xFFFu);
