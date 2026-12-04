@@ -684,7 +684,16 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     /* ── Multitasking ── */
     boot_section("Multitasking");
     tasking_init();
-    boot_ok("TSK", "Task 0 (kernel) adopted - round-robin scheduler ready");
+
+    /* Every online logical CPU needs a schedulable idle context. Without one,
+     * a core whose only task blocks would have nothing safe to run. */
+    if (num_cores > 0) {
+        for (int i = 0; i < num_cores; ++i)
+            task_create_idle(apic_ids[i]);
+    } else {
+        task_create_idle(bsp_apic_id);
+    }
+    boot_ok("TSK", "Kernel task and per-core idle tasks initialized");
     pit_enable_scheduling();
     boot_ok("SCH", "Preemptive scheduler active - 20 ms time slice (2 ticks)");
 
