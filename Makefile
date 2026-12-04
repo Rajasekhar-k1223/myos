@@ -116,7 +116,7 @@ nvme_disk.img:
 # grub-efi-amd64-bin and grub-pc-bin packages are installed.
 
 hello.elf: hello.c
-	$(CC) -m32 -ffreestanding -fno-pie -fno-pic -nostdlib -Wl,-Ttext=0x08048000 hello.c -o hello.elf
+	$(CC) -m32 -ffreestanding -fno-pie -fno-pic -nostdlib -no-pie -Wl,--build-id=none -Wl,-Ttext=0x08048000 hello.c -o hello.elf
 	cp hello.elf initrd/hello.elf
 
 # Build the minimal userspace C library as a static object. The kernel ELF
