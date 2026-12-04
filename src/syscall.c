@@ -96,28 +96,60 @@ static void syscall_handler(struct registers* regs) {
         }
         case 6: { // sys_mmap(size) -> user_vaddr
             uint32_t size = regs->ebx;
-            if (size == 0) { regs->eax = 0; break; }
-
             task_t* cur_mmap = task_current();
-            uint32_t ret   = cur_mmap->mmap_next;
-            uint32_t pages = (size + 4095) / 4096;
+            if (!size || !cur_mmap || !cur_mmap->page_directory) {
+                regs->eax = 0;
+                break;
+            }
 
-            terminal_printf("[mmap] size=%u pages=%u vaddr=0x%x\n", size, pages, ret);
+            uint32_t ret = cur_mmap->mmap_next;
+            uint64_t map_bytes = ((uint64_t)size + 4095u) & ~4095ULL;
+            uint64_t map_end = (uint64_t)ret + map_bytes;
 
-            for (uint32_t i = 0; i < pages; i++) {
+            /* mmap occupies [0x40000000, 0x50000000); brk starts at the
+             * upper boundary. Reject overflow and overlap before allocating. */
+            if (ret < 0x40000000u || map_bytes == 0 ||
+                map_end > 0x50000000ULL || map_end > 0xFFFFFFFFULL) {
+                regs->eax = 0;
+                break;
+            }
+
+            uint32_t pages = (uint32_t)(map_bytes / PMM_FRAME_SIZE);
+            uint32_t mapped_pages = 0;
+            int map_ok = 1;
+            for (uint32_t i = 0; i < pages; ++i) {
+                uint32_t virt = ret + i * PMM_FRAME_SIZE;
+                if (paging_is_user_page_mapped(virt)) {
+                    map_ok = 0;
+                    break;
+                }
+
                 void* frame = pmm_alloc_frame();
                 if (!frame) {
-                    terminal_writestring("[mmap] OOM!\n");
-                    regs->eax = 0;
-                    goto mmap_done;
+                    map_ok = 0;
+                    break;
                 }
-                memset(frame, 0, 4096);
-                paging_map_page(cur_mmap->mmap_next, (uint32_t)frame, 7);
-                cur_mmap->mmap_next += 4096;
+                memset(frame, 0, PMM_FRAME_SIZE);
+                if (!paging_try_map_page(virt, (uint32_t)(uintptr_t)frame, 7u)) {
+                    pmm_free_frame(frame);
+                    map_ok = 0;
+                    break;
+                }
+                ++mapped_pages;
             }
-            asm volatile("mov %%cr3, %%eax; mov %%eax, %%cr3" ::: "eax", "memory");
+
+            if (!map_ok) {
+                while (mapped_pages) {
+                    --mapped_pages;
+                    (void)paging_unmap_user_page(
+                        ret + mapped_pages * PMM_FRAME_SIZE, 1);
+                }
+                regs->eax = 0;
+                break;
+            }
+
+            cur_mmap->mmap_next = (uint32_t)map_end;
             regs->eax = ret;
-            mmap_done:;
             break;
         }
         case 7: { // sys_write_buf(buf, len) — length-aware console write
