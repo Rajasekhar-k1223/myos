@@ -687,6 +687,10 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     pit_enable_scheduling();
     boot_ok("SCH", "Preemptive scheduler active - 20 ms time slice (2 ticks)");
 
+    /* APs wait for the complete BSP task table before enabling their timers. */
+    extern volatile int tasking_ready;
+    __sync_synchronize();
+    tasking_ready = 1;
 
     /* ── SMP: boot additional cores ── */
     {
