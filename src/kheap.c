@@ -18,7 +18,47 @@ typedef struct header {
 #define ALIGN8(x)   (((x) + 7) & ~7u)
 
 static header_t* head = NULL;
+static uint8_t* heap_base = NULL;
+static size_t heap_capacity = 0;
+static volatile uint32_t heap_lock;
 #define HEAP_INIT_SIZE (32 * 1024 * 1024)
+
+/* Serialize heap metadata across CPUs and prevent same-CPU IRQ re-entry. */
+static uint32_t heap_lock_irqsave(void) {
+    uint32_t flags;
+    __asm__ volatile("pushfl; popl %0; cli" : "=r"(flags) :: "memory");
+    while (__sync_lock_test_and_set(&heap_lock, 1u)) {
+        while (heap_lock) __asm__ volatile("pause");
+    }
+    return flags;
+}
+
+static void heap_unlock_irqrestore(uint32_t flags) {
+    __sync_lock_release(&heap_lock);
+    if (flags & (1u << 9))
+        __asm__ volatile("sti" ::: "memory");
+}
+
+static header_t* heap_find_block(void* ptr) {
+    if (!ptr || !heap_base) return NULL;
+    uint8_t* address = (uint8_t*)ptr;
+    if (address < heap_base + sizeof(header_t) ||
+        address >= heap_base + heap_capacity)
+        return NULL;
+
+    for (header_t* b = head; b; b = b->next) {
+        uint8_t* block_address = (uint8_t*)b;
+        if (block_address < heap_base ||
+            block_address + sizeof(header_t) > heap_base + heap_capacity ||
+            b->magic != MAGIC_ALIVE)
+            return NULL;
+        if ((void*)(b + 1) == ptr) return b;
+        if (b->next && ((uint8_t*)b->next <= block_address ||
+                        (uint8_t*)b->next >= heap_base + heap_capacity))
+            return NULL;
+    }
+    return NULL;
+}
 
 int kheap_init(void) {
     head = NULL;
@@ -35,6 +75,8 @@ int kheap_init(void) {
     }
     if (!heap_start) return 0;
 
+    heap_base       = (uint8_t*)heap_start;
+    heap_capacity   = heap_bytes;
     head            = (header_t*)heap_start;
     head->size      = heap_bytes - sizeof(header_t);
     head->prev      = NULL;
@@ -44,8 +86,8 @@ int kheap_init(void) {
     return 1;
 }
 
-void* kmalloc(size_t size) {
-    if (!size) return NULL;
+static void* kmalloc_unlocked(size_t size) {
+    if (!size || size > (size_t)-1 - 7u || !head) return NULL;
     size = ALIGN8(size);
 
     /* Best-fit: find the smallest free block that fits */
@@ -76,10 +118,17 @@ void* kmalloc(size_t size) {
     return (void*)(best + 1);
 }
 
-void kfree(void* ptr) {
+void* kmalloc(size_t size) {
+    uint32_t flags = heap_lock_irqsave();
+    void* result = kmalloc_unlocked(size);
+    heap_unlock_irqrestore(flags);
+    return result;
+}
+
+static void kfree_unlocked(void* ptr) {
     if (!ptr) return;
-    header_t* b = (header_t*)ptr - 1;
-    if (b->magic != MAGIC_ALIVE) return; /* double-free / corrupt guard */
+    header_t* b = heap_find_block(ptr);
+    if (!b || b->is_free) return; /* reject foreign pointers and double frees */
     b->is_free = 1;
 
     /* Coalesce with next */
@@ -101,20 +150,46 @@ void kfree(void* ptr) {
     }
 }
 
+void kfree(void* ptr) {
+    uint32_t flags = heap_lock_irqsave();
+    kfree_unlocked(ptr);
+    heap_unlock_irqrestore(flags);
+}
+
 void* krealloc(void* ptr, size_t newsize) {
-    if (!ptr) return kmalloc(newsize);
-    if (!newsize) { kfree(ptr); return NULL; }
+    uint32_t flags = heap_lock_irqsave();
+    if (!ptr) {
+        void* result = kmalloc_unlocked(newsize);
+        heap_unlock_irqrestore(flags);
+        return result;
+    }
+    if (!newsize) {
+        kfree_unlocked(ptr);
+        heap_unlock_irqrestore(flags);
+        return NULL;
+    }
+    if (newsize > (size_t)-1 - 7u) {
+        heap_unlock_irqrestore(flags);
+        return NULL;
+    }
     if ((uint32_t)ptr == 0xF000FF53) {
         extern void terminal_printf(const char*, ...);
         terminal_printf("FATAL: krealloc got 0xF000FF53 from %x\n", __builtin_return_address(0));
         while(1);
     }
 
-    header_t* b = (header_t*)ptr - 1;
+    header_t* b = heap_find_block(ptr);
+    if (!b || b->is_free) {
+        heap_unlock_irqrestore(flags);
+        return NULL;
+    }
     newsize = ALIGN8(newsize);
 
     /* Already fits in current block */
-    if (b->size >= newsize) return ptr;
+    if (b->size >= newsize) {
+        heap_unlock_irqrestore(flags);
+        return ptr;
+    }
 
     /* Try to absorb the next free block */
     if (b->next && b->next->is_free &&
@@ -136,17 +211,23 @@ void* krealloc(void* ptr, size_t newsize) {
             b->next = split;
             b->size = newsize;
         }
+        heap_unlock_irqrestore(flags);
         return ptr;
     }
 
-    void* n = kmalloc(newsize);
-    if (!n) return NULL;
+    void* n = kmalloc_unlocked(newsize);
+    if (!n) {
+        heap_unlock_irqrestore(flags);
+        return NULL;
+    }
     memcpy(n, ptr, b->size);
-    kfree(ptr);
+    kfree_unlocked(ptr);
+    heap_unlock_irqrestore(flags);
     return n;
 }
 
 void kheap_stats(uint32_t* used_out, uint32_t* free_out, uint32_t* blocks_out) {
+    uint32_t flags = heap_lock_irqsave();
     uint32_t used = 0, free = 0, blks = 0;
     for (header_t* b = head; b && b->magic == MAGIC_ALIVE; b = b->next) {
         blks++;
@@ -156,4 +237,5 @@ void kheap_stats(uint32_t* used_out, uint32_t* free_out, uint32_t* blocks_out) {
     if (used_out)   *used_out   = used;
     if (free_out)   *free_out   = free;
     if (blocks_out) *blocks_out = blks;
+    heap_unlock_irqrestore(flags);
 }
