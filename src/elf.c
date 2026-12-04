@@ -210,6 +210,10 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     
     uint32_t* old_dir = paging_get_current_dir();
     uint32_t* new_dir = paging_clone_directory();
+    if (!new_dir) {
+        terminal_printf("  [ELF] Unable to allocate a page directory.\\n");
+        return -1;
+    }
     paging_switch_directory(new_dir);
     
     Elf32_Phdr* phdrs = (Elf32_Phdr*)(elf_data + header->e_phoff);
@@ -329,6 +333,7 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
     extern void paging_switch_directory(uint32_t* dir);
     
     uint32_t* new_dir = paging_clone_directory();
+    if (!new_dir) return -1;
     paging_switch_directory(new_dir);
     
     Elf32_Phdr* phdrs = (Elf32_Phdr*)(elf_data + header->e_phoff);
