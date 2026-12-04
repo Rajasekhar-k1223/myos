@@ -609,7 +609,11 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         boot_ok("PMM", det);
     }
 
-    paging_init(); /* also maps GOP/VBE framebuffer region */
+    if (!paging_init()) {
+        extern void com1_print(const char*);
+        com1_print("\\n[FATAL] Paging initialization failed: out of physical memory.\\n");
+        for (;;) __asm__ volatile("cli; hlt");
+    } /* also maps GOP/VBE framebuffer region */
     paging_register_tlb_handler(); /* IPI vector 0x3E for SMP TLB shootdown */
     {
         char det[64];
