@@ -522,6 +522,9 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     if (magic != MULTIBOOT2_MAGIC)
         for (;;) __asm__ volatile("cli; hlt");
 
+    extern void com1_init(void);
+    com1_init();
+
     /* ── Parse Multiboot2 tags (GOP framebuffer address, mmap, initrd) ── */
     uint32_t fb_addr = 0, fb_w = 0, fb_h = 0, fb_pitch = 0;
     uint8_t  fb_bpp  = 0;
