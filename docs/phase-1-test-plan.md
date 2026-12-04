@@ -30,6 +30,7 @@ The CI workflow automatically runs 1-, 2-, and 4-vCPU boot smoke tests on every 
 - tasking initialization
 - scheduler activation
 - kernel GUI initialization
+- the userspace init process is created and its Ring 3 entry point executes
 - all APs online for multicore configurations
 
 The test is a boot smoke test, not a complete process, filesystem, GUI, or driver test. Review and preserve the `qemu-serial-log` artifact.
