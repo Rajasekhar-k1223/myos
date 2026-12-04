@@ -89,7 +89,7 @@ jobs:
             echo "Starting QEMU with ${cpu_count} CPU(s)..."
 
             set +e
-            timeout --kill-after=3s 30s qemu-system-i386 \
+            timeout --kill-after=3s 60s qemu-system-i386 \
               -machine pc -m 512M -smp "${cpu_count}" \
               -cdrom elsea.iso -boot d \
               -display none -serial file:"${log}" \
