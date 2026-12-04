@@ -242,28 +242,76 @@ static void syscall_handler(struct registers* regs) {
             break;
         }
         case 13: { // sys_sbrk(increment)
-            int inc = (int)regs->ebx;
+            int32_t inc = (int32_t)regs->ebx;
             task_t* cur_brk = task_current();
-            if (inc == 0) {
-                regs->eax = cur_brk->brk;
-            } else {
-                uint32_t old_brk = cur_brk->brk;
-                uint32_t new_brk = cur_brk->brk + (uint32_t)inc;
-
-                if (inc > 0) {
-                    uint32_t start_page = (old_brk + 0xFFF) & ~0xFFF;
-                    uint32_t end_page   = (new_brk + 0xFFF) & ~0xFFF;
-                    for (uint32_t p = start_page; p < end_page; p += 4096) {
-                        void* frame = pmm_alloc_frame();
-                        if (frame) {
-                            memset(frame, 0, 4096);
-                            paging_map_page(p, (uint32_t)frame, 7);
-                        }
-                    }
-                }
-                cur_brk->brk = new_brk;
-                regs->eax = old_brk;
+            if (!cur_brk || !cur_brk->page_directory) {
+                regs->eax = (uint32_t)-1;
+                break;
             }
+
+            uint32_t old_brk = cur_brk->brk;
+            if (inc == 0) {
+                regs->eax = old_brk;
+                break;
+            }
+
+            int64_t new_brk64 = (int64_t)(uint64_t)old_brk + (int64_t)inc;
+            /* Keep the process heap between its fixed base and the reserved
+             * user stack. Never let signed increments wrap the 32-bit VA. */
+            if (new_brk64 < 0x50000000LL ||
+                new_brk64 > 0xAFFFE000LL) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
+
+            uint32_t new_brk = (uint32_t)new_brk64;
+            uint32_t old_page_end =
+                (old_brk + 0xFFFu) & ~0xFFFu;
+            uint32_t new_page_end =
+                (new_brk + 0xFFFu) & ~0xFFFu;
+
+            if (inc > 0) {
+                uint32_t mapped_pages = 0;
+                int grow_ok = 1;
+                for (uint32_t page = old_page_end;
+                     page < new_page_end; page += PMM_FRAME_SIZE) {
+                    if (paging_is_user_page_mapped(page)) {
+                        grow_ok = 0;
+                        break;
+                    }
+                    void* frame = pmm_alloc_frame();
+                    if (!frame) {
+                        grow_ok = 0;
+                        break;
+                    }
+                    memset(frame, 0, PMM_FRAME_SIZE);
+                    if (!paging_try_map_page(page,
+                            (uint32_t)(uintptr_t)frame, 7u)) {
+                        pmm_free_frame(frame);
+                        grow_ok = 0;
+                        break;
+                    }
+                    ++mapped_pages;
+                }
+                if (!grow_ok) {
+                    while (mapped_pages) {
+                        --mapped_pages;
+                        (void)paging_unmap_user_page(
+                            old_page_end + mapped_pages * PMM_FRAME_SIZE, 1);
+                    }
+                    regs->eax = (uint32_t)-1;
+                    break;
+                }
+            } else {
+                /* Release whole pages no longer covered by the reduced
+                 * program break. The partially retained final page stays. */
+                for (uint32_t page = new_page_end;
+                     page < old_page_end; page += PMM_FRAME_SIZE)
+                    (void)paging_unmap_user_page(page, 1);
+            }
+
+            cur_brk->brk = new_brk;
+            regs->eax = old_brk;
             break;
         }
         case 14: { // sys_sleep(ms)
