@@ -430,45 +430,72 @@ static void parse_mb2_tags(uint32_t mb2_addr,
                             uint32_t* out_mmap_bytes,
                             uint32_t* out_initrd_start,
                             uint32_t* out_initrd_end) {
-    struct mb2_info* info = (struct mb2_info*)mb2_addr;
-    struct mb2_tag*  tag  = mb2_first_tag(info);
+    if (!mb2_addr) return;
 
-    while (tag->type != MB2_TAG_END) {
+    struct mb2_info* info = (struct mb2_info*)(uintptr_t)mb2_addr;
+    uint32_t total_size = info->total_size;
+    if (total_size < 16 || mb2_addr > UINT32_MAX - total_size)
+        return;
+
+    uint32_t offset = 8;
+    while (offset <= total_size - 8) {
+        struct mb2_tag* tag =
+            (struct mb2_tag*)(uintptr_t)(mb2_addr + offset);
+        if (tag->size < 8 || tag->size > total_size - offset)
+            break;
+
+        if (tag->type == MB2_TAG_END)
+            break;
+
         switch (tag->type) {
-
         case MB2_TAG_FRAMEBUFFER: {
-            struct mb2_tag_framebuffer* fb =
-                (struct mb2_tag_framebuffer*)tag;
-            *out_fb_addr  = (uint32_t)(fb->framebuffer_addr & 0xFFFFFFFFu);
-            *out_fb_w     = fb->framebuffer_width;
-            *out_fb_h     = fb->framebuffer_height;
-            *out_fb_pitch = fb->framebuffer_pitch;
-            *out_fb_bpp   = fb->framebuffer_bpp;
+            if (tag->size >= sizeof(struct mb2_tag_framebuffer)) {
+                struct mb2_tag_framebuffer* fb =
+                    (struct mb2_tag_framebuffer*)tag;
+                /* This kernel currently uses a 32-bit identity-mapped FB. */
+                if ((fb->framebuffer_addr >> 32) == 0) {
+                    *out_fb_addr  = (uint32_t)fb->framebuffer_addr;
+                    *out_fb_w     = fb->framebuffer_width;
+                    *out_fb_h     = fb->framebuffer_height;
+                    *out_fb_pitch = fb->framebuffer_pitch;
+                    *out_fb_bpp   = fb->framebuffer_bpp;
+                }
+            }
             break;
         }
-
         case MB2_TAG_MMAP: {
-            struct mb2_tag_mmap* mm = (struct mb2_tag_mmap*)tag;
-            /* entry data starts right after the 16-byte tag header */
-            *out_mmap_addr  = (uint32_t)mm + 16;
-            *out_mmap_esize = mm->entry_size;
-            *out_mmap_bytes = mm->size - 16;
+            if (tag->size >= 16) {
+                struct mb2_tag_mmap* mm = (struct mb2_tag_mmap*)tag;
+                uint32_t bytes = tag->size - 16;
+                if (mm->entry_size >= sizeof(struct mb2_mmap_entry) &&
+                    bytes >= mm->entry_size) {
+                    *out_mmap_addr  = mb2_addr + offset + 16;
+                    *out_mmap_esize = mm->entry_size;
+                    *out_mmap_bytes = bytes;
+                }
+            }
             break;
         }
-
         case MB2_TAG_MODULE: {
-            struct mb2_tag_module* mod = (struct mb2_tag_module*)tag;
-            *out_initrd_start = mod->mod_start;
-            *out_initrd_end   = mod->mod_end;
+            if (tag->size >= sizeof(struct mb2_tag_module)) {
+                struct mb2_tag_module* mod = (struct mb2_tag_module*)tag;
+                if (mod->mod_end >= mod->mod_start) {
+                    *out_initrd_start = mod->mod_start;
+                    *out_initrd_end   = mod->mod_end;
+                }
+            }
+            break;
+        }
+        default:
             break;
         }
 
-        default: break;
-        }
-        tag = mb2_next_tag(tag);
+        uint32_t step = (tag->size + 7u) & ~7u;
+        if (step < tag->size || step > total_size - offset)
+            break;
+        offset += step;
     }
 }
-
 /* ── x87 FPU initialisation ─────────────────────────────────────────────── */
 static void fpu_init(void) {
     uint32_t cr0;
@@ -553,9 +580,27 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     boot_section("Memory Subsystem");
 
     pmm_init(mmap_addr, mmap_esize, mmap_bytes);
-    /* protect initrd so the heap doesn't overwrite it */
-    if (initrd_start && initrd_end > initrd_start)
+
+    /* The Multiboot2 information block (including the mmap and module tags)
+     * remains owned by the bootloader; reserve it before the heap can reuse it. */
+    if (mb2_addr) {
+        struct mb2_info* mb2 = (struct mb2_info*)(uintptr_t)mb2_addr;
+        if (mb2->total_size >= 16 && mb2_addr <= UINT32_MAX - mb2->total_size)
+            pmm_mark_used(mb2_addr, mb2->total_size);
+    }
+
+    /* Protect initrd so the heap cannot overwrite the mounted RAM disk. */
+    if (initrd_end > initrd_start && initrd_start)
         pmm_mark_used(initrd_start, initrd_end - initrd_start);
+
+    /* The framebuffer is physical memory too; keep it out of the frame pool. */
+    if (fb_addr && fb_pitch && fb_h) {
+        uint64_t fb_bytes = (uint64_t)fb_pitch * fb_h;
+        uint64_t fb_room = 0x100000000ULL - (uint64_t)fb_addr;
+        if (fb_bytes > fb_room) fb_bytes = fb_room;
+        if (fb_bytes)
+            pmm_mark_used(fb_addr, (uint32_t)fb_bytes);
+    }
     {
         char det[64];
         uint32_t total_mb = (pmm_get_max_frames() * 4) / 1024;
