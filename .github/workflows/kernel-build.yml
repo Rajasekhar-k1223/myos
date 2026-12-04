@@ -1,0 +1,56 @@
+name: ElseaOS kernel build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - main
+      - phase-1/kernel-stability
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository and LVGL submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install 32-bit kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential gcc-multilib binutils nasm xxd \
+            grub-pc-bin grub-efi-amd64-bin xorriso mtools
+
+      - name: Verify toolchain
+        run: |
+          gcc --version
+          nasm -v
+          grub-mkrescue --version
+
+      - name: Build ElseaOS ISO
+        run: |
+          make clean
+          make
+
+      - name: Verify kernel and ISO artifacts
+        run: |
+          test -s elsea.bin
+          test -s elsea.iso
+          file elsea.bin elsea.iso
+          grub-file --is-x86-multiboot2 elsea.bin
+
+      - name: Upload bootable ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: elseaos-iso
+          path: elsea.iso
+          if-no-files-found: error
+          retention-days: 7
