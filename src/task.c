@@ -104,16 +104,24 @@ static void reap_zombie_tasks(void) {
 
         /* Kernel threads share the kernel directory; only cloned user
          * address spaces own private page tables and user frames. */
+        int cleanup_ok = 1;
         if (directory && directory != kernel_page_directory)
-            (void)paging_destroy_directory(directory);
+            cleanup_ok = paging_destroy_directory(directory);
 
         lock_sched();
         if (tasks[victim].state == TASK_REAPING) {
-            tasks[victim].page_directory = 0;
-            tasks[victim].state = TASK_DEAD;
-            tasks[victim].cpu = -1;
+            if (cleanup_ok) {
+                tasks[victim].page_directory = 0;
+                tasks[victim].state = TASK_DEAD;
+                tasks[victim].cpu = -1;
+            } else {
+                /* Never recycle a task slot while its private address space
+                 * may still own frames. Leave it zombie for diagnosis/retry. */
+                tasks[victim].state = TASK_ZOMBIE;
+            }
         }
         unlock_sched();
+        if (!cleanup_ok) return;
     }
 }
 
