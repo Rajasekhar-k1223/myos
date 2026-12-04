@@ -143,9 +143,15 @@ int paging_init(void) {
         }
     }
 
+    /* Map the LAPIC physical address reported by ACPI MADT (fall back to
+     * the architectural default when firmware data is unavailable). */
+    extern uint32_t local_apic_base;
+    uint32_t lapic_base = local_apic_base ? local_apic_base : 0xFEE00000u;
+    lapic_base &= ~0xFFFu;
+
     /* LAPIC and TPM MMIO mappings required by AP startup and TPM access. */
-    if (!paging_map_page_in(kernel_page_directory, 0xFEE00000u,
-                            0xFEE00000u, 3u) ||
+    if (!paging_map_page_in(kernel_page_directory, lapic_base,
+                            lapic_base, 3u) ||
         !paging_map_page_in(kernel_page_directory, 0xFED40000u,
                             0xFED40000u, 3u) ||
         !paging_map_page_in(kernel_page_directory, 0xFED41000u,
