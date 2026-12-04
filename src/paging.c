@@ -210,6 +210,20 @@ int paging_init(void) {
     return 1;
 }
 
+/* Create a clean user address space that shares only supervisor kernel
+ * page tables. Unlike fork/clone, it never inherits old process user pages. */
+uint32_t* paging_create_user_directory(void) {
+    if (!kernel_page_directory) return 0;
+    uint32_t* dir = (uint32_t*)pmm_alloc_frame();
+    if (!dir) return 0;
+    memset(dir, 0, PMM_FRAME_SIZE);
+    for (uint32_t i = 0; i < 1024u; ++i) {
+        if (kernel_page_directory[i] & 1u)
+            dir[i] = kernel_page_directory[i];
+    }
+    return dir;
+}
+
 uint32_t* paging_clone_directory(void) {
     uint32_t* active_dir = paging_get_current_dir();
     if (!active_dir || !kernel_page_directory) return 0;
