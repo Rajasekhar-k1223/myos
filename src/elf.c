@@ -61,6 +61,7 @@ static int elf_validate_image(const uint8_t* data, size_t size,
     int has_load = 0;
     int entry_executable = 0;
     int tls_seen = 0;
+    int dynamic_seen = 0;
 
     for (uint32_t i = 0; i < h->e_phnum; ++i) {
         const Elf32_Phdr* p = &ph[i];
@@ -92,8 +93,24 @@ static int elf_validate_image(const uint8_t* data, size_t size,
             }
         } else if (p->p_type == PT_DYNAMIC) {
             uint64_t dyn_end = (uint64_t)p->p_offset + p->p_filesz;
-            if (dyn_end > size || (p->p_filesz % sizeof(Elf32_Dyn)) != 0u)
+            if (++dynamic_seen > 1 || dyn_end > size ||
+                p->p_filesz < sizeof(Elf32_Dyn) ||
+                (p->p_filesz % sizeof(Elf32_Dyn)) != 0u)
                 return 0;
+
+            /* The runtime resolver walks dynamic entries until DT_NULL.
+             * Require a terminator inside the validated file-backed range. */
+            const Elf32_Dyn* entries =
+                (const Elf32_Dyn*)(data + p->p_offset);
+            uint32_t entry_count = p->p_filesz / sizeof(Elf32_Dyn);
+            int terminated = 0;
+            for (uint32_t j = 0; j < entry_count; ++j) {
+                if (entries[j].d_tag == DT_NULL) {
+                    terminated = 1;
+                    break;
+                }
+            }
+            if (!terminated) return 0;
         }
     }
 
