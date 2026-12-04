@@ -230,12 +230,15 @@ uint32_t* paging_clone_directory(void) {
         uint32_t* dst_pt = (uint32_t*)(uintptr_t)(dir[i] & ~0xFFFu);
         for (uint32_t j = 0; j < 1024u; ++j) {
             uint32_t pte = src_pt[j];
-            if ((pte & 1u) && (pte & PTE_USER) &&
-                ((pte & PTE_WRITABLE) || (pte & PTE_COW))) {
+            if ((pte & 1u) && (pte & PTE_USER)) {
                 uint32_t frame = (pte & ~0xFFFu) >> 12;
+                /* Every user frame shared by parent and child needs lifetime
+                 * accounting, including immutable read-only mappings. */
                 cow_ref_add_mapping(frame);
-                pte = (pte & ~PTE_WRITABLE) | PTE_COW;
-                src_pt[j] = pte;
+                if ((pte & PTE_WRITABLE) || (pte & PTE_COW)) {
+                    pte = (pte & ~PTE_WRITABLE) | PTE_COW;
+                    src_pt[j] = pte;
+                }
             }
             dst_pt[j] = pte;
         }
@@ -247,6 +250,41 @@ uint32_t* paging_clone_directory(void) {
                  ::: "eax", "memory");
     apic_send_tlb_shootdown();
     return dir;
+}
+
+
+/* Destroy an inactive address space. The caller must first ensure that no
+ * CPU has it loaded in CR3 or references its task context. CR3 switches flush
+ * each CPU's local non-global TLB before this function may be called. */
+int paging_destroy_directory(uint32_t* dir) {
+    if (!dir || dir == kernel_page_directory || dir == paging_get_current_dir())
+        return 0;
+
+    for (uint32_t i = 0; i < 1024u; ++i) {
+        uint32_t pde = dir[i];
+        if (!(pde & 1u)) continue;
+
+        /* Kernel page tables are shared by pointer and must never be freed
+         * from a process address space. */
+        if ((kernel_page_directory[i] & 1u) &&
+            !(pde & PTE_USER) &&
+            ((pde & ~0xFFFu) == (kernel_page_directory[i] & ~0xFFFu)))
+            continue;
+
+        uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
+        for (uint32_t j = 0; j < 1024u; ++j) {
+            uint32_t pte = pt[j];
+            if (!(pte & 1u) || !(pte & PTE_USER)) continue;
+            uint32_t phys = pte & ~0xFFFu;
+            if (cow_count(phys) > 0)
+                cow_dec(phys);
+            else
+                pmm_free_frame((void*)(uintptr_t)phys);
+        }
+        pmm_free_frame(pt);
+    }
+    pmm_free_frame(dir);
+    return 1;
 }
 
 /* IPI handler for TLB shootdown (vector 0x3E) — flushes local TLB and ACKs. */
