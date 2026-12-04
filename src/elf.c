@@ -100,6 +100,61 @@ static int elf_validate_image(const uint8_t* data, size_t size,
 }
 
 
+/* Build argc/argv on the mapped 8 KiB user stack. All writes are bounded by
+ * the stack mapping; malformed or oversized arguments fail without changing
+ * the task's active address space. */
+static int elf_build_initial_stack(uint32_t stack_top, const char* filename,
+                                   const char* args_str, uint32_t* out_sp) {
+    if (!filename || !out_sp || stack_top < 8192u) return 0;
+    const uint32_t stack_bottom = stack_top - 8192u;
+    uint32_t sp = stack_top;
+    uint32_t argv[32];
+    int argc = 0;
+
+    size_t filename_len = strlen(filename) + 1u;
+    if (filename_len > sp - stack_bottom) return 0;
+    sp -= (uint32_t)filename_len;
+    memcpy((void*)(uintptr_t)sp, filename, filename_len);
+    argv[argc++] = sp;
+
+    if (args_str) {
+        char buf[256];
+        strncpy(buf, args_str, sizeof(buf) - 1u);
+        buf[sizeof(buf) - 1u] = '\0';
+        char* p = buf;
+        while (*p && argc < 31) {
+            while (*p == ' ') ++p;
+            if (!*p) break;
+            char* start = p;
+            while (*p && *p != ' ') ++p;
+            if (*p) *p++ = '\0';
+
+            size_t arg_len = strlen(start) + 1u;
+            if (arg_len > sp - stack_bottom) return 0;
+            sp -= (uint32_t)arg_len;
+            memcpy((void*)(uintptr_t)sp, start, arg_len);
+            argv[argc++] = sp;
+        }
+    }
+
+    argv[argc] = 0;
+    sp &= ~3u;
+    uint32_t argv_bytes = (uint32_t)(argc + 1) * sizeof(uint32_t);
+    if (argv_bytes > sp - stack_bottom) return 0;
+    sp -= argv_bytes;
+    uint32_t argv_ptr = sp;
+    memcpy((void*)(uintptr_t)sp, argv, argv_bytes);
+
+    if (sp - stack_bottom < 8u) return 0;
+    sp -= 4u;
+    *(uint32_t*)(uintptr_t)sp = argv_ptr;
+    sp -= 4u;
+    *(uint32_t*)(uintptr_t)sp = (uint32_t)argc;
+    *out_sp = sp;
+    return 1;
+}
+
+
 // ─── Dynamic Linking Helpers ───────────────────────────────────────────────────
 static void load_shared_library(const char* libname, uint32_t load_base) {
     size_t sz;
@@ -366,44 +421,16 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     // Now that the executable is mapped into the new page directory, resolve dynamic links
     resolve_dynamic_links(elf_data);
 
-    // --- Parse args and push to stack ---
-    uint32_t sp = user_stack_top;
-    uint32_t argv[32];
-    int argc = 0;
-    
-    // Push filename
-    sp -= strlen(filename) + 1;
-    strcpy((char*)sp, filename);
-    argv[argc++] = sp;
-    
-    if (args_str) {
-        char buf[256];
-        strncpy(buf, args_str, 255);
-        buf[255] = '\0';
-        char* p = buf;
-        while (*p && argc < 31) {
-            while (*p == ' ') p++;
-            if (!*p) break;
-            char* start = p;
-            while (*p && *p != ' ') p++;
-            if (*p) *p++ = '\0';
-            sp -= strlen(start) + 1;
-            strcpy((char*)sp, start);
-            argv[argc++] = sp;
-        }
+    uint32_t initial_sp = 0;
+    if (!elf_build_initial_stack(user_stack_top, filename, args_str,
+                                 &initial_sp)) {
+        paging_switch_directory(old_dir);
+        paging_destroy_directory(new_dir);
+        terminal_printf("  [ELF] Arguments exceed the user stack.\n");
+        return -1;
     }
-    argv[argc] = 0;
-    sp &= ~3;
-    sp -= (argc + 1) * 4;
-    uint32_t argv_ptr = sp;
-    memcpy((void*)sp, argv, (argc + 1) * 4);
-    sp -= 4;
-    *(uint32_t*)sp = argv_ptr;
-    sp -= 4;
-    *(uint32_t*)sp = argc;
-    
-    user_stack_top = sp; // Updated stack top for task_create_user
-    
+    user_stack_top = initial_sp;
+
     // Switch back to kernel directory so we don't crash before schedule
     paging_switch_directory(old_dir);
 
@@ -472,59 +499,28 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
     // Resolve dynamic links in the exec environment
     resolve_dynamic_links(elf_data);
 
+    uint32_t initial_sp = 0;
+    if (!elf_build_initial_stack(user_stack_top, filename, args_str,
+                                 &initial_sp)) {
+        paging_switch_directory(old_dir);
+        paging_destroy_directory(new_dir);
+        return -1;
+    }
+
     task_t* cur = task_current();
+    if (!cur) {
+        paging_switch_directory(old_dir);
+        paging_destroy_directory(new_dir);
+        return -1;
+    }
     cur->page_directory = new_dir;
     paging_switch_directory(new_dir);
     if (old_dir != new_dir && old_dir != kernel_page_directory)
         paging_destroy_directory(old_dir);
-    
-    // --- Parse args and push to stack ---
-    uint32_t sp = user_stack_top;
-    uint32_t argv[32];
-    int argc = 0;
-    
-    // Push filename
-    sp -= strlen(filename) + 1;
-    strcpy((char*)sp, filename);
-    argv[argc++] = sp;
-    
-    if (args_str) {
-        char buf[256];
-        strncpy(buf, args_str, 255);
-        buf[255] = '\0';
-        char* p = buf;
-        while (*p && argc < 31) {
-            while (*p == ' ') p++;
-            if (!*p) break;
-            char* start = p;
-            while (*p && *p != ' ') p++;
-            if (*p) *p++ = '\0';
-            sp -= strlen(start) + 1;
-            strcpy((char*)sp, start);
-            argv[argc++] = sp;
-        }
-    }
-    argv[argc] = 0;
-    
-    // Align SP
-    sp &= ~3;
-    
-    // Push argv array
-    sp -= (argc + 1) * 4;
-    uint32_t argv_ptr = sp;
-    memcpy((void*)sp, argv, (argc + 1) * 4);
-    
-    // Push argv pointer
-    sp -= 4;
-    *(uint32_t*)sp = argv_ptr;
-    
-    // Push argc
-    sp -= 4;
-    *(uint32_t*)sp = argc;
-    
+
     // Modify the registers pushed by the interrupt handler
     regs->eip = header->e_entry;
-    regs->useresp = sp;
+    regs->useresp = initial_sp;
     
     return 0;
 }
