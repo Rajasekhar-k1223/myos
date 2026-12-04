@@ -609,6 +609,13 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         if (fb_bytes)
             pmm_mark_used(fb_addr, (uint32_t)fb_bytes);
     }
+    if (!pmm_self_test()) {
+        extern void com1_print(const char*);
+        com1_print("\n[FATAL] PMM allocation self-test failed.\n");
+        for (;;) __asm__ volatile("cli; hlt");
+    }
+    boot_ok("PMT", "Frame allocation/free and contiguous-run self-test passed");
+
     {
         char det[64];
         uint32_t total_mb = pmm_get_max_frames() / 256u;
