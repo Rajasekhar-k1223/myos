@@ -50,59 +50,81 @@ jobs:
           file elsea.bin elsea.iso
           grub-file --is-x86-multiboot2 elsea.bin
 
-      - name: QEMU single-core boot smoke test
+      - name: QEMU 1/2/4-core boot smoke tests
         run: |
-          set +e
-          timeout --kill-after=5s 90s qemu-system-i386 \
-            -machine pc -m 512M -smp 1 \
-            -cdrom elsea.iso -boot d \
-            -display none -serial file:qemu-serial.log \
-            -monitor none -no-reboot -no-shutdown
-          qemu_status=$?
           set -e
+          : > qemu-serial.log
 
-          if [ "$qemu_status" -ne 124 ]; then
-            cat qemu-serial.log || true
-            echo "QEMU exited unexpectedly with status $qemu_status"
-            exit 1
-          fi
+          for cpu_count in 1 2 4; do
+            log="qemu-serial-${cpu_count}cpu.log"
+            echo "Starting QEMU with ${cpu_count} CPU(s)..."
 
-          echo "===== QEMU serial output ====="
-          cat qemu-serial.log || true
-          echo "===== End QEMU serial output ====="
+            set +e
+            timeout --kill-after=3s 12s qemu-system-i386 \
+              -machine pc -m 512M -smp "${cpu_count}" \
+              -cdrom elsea.iso -boot d \
+              -display none -serial file:"${log}" \
+              -monitor none -no-reboot -no-shutdown
+            qemu_status=$?
+            set -e
 
-          grep -Fq "Frame allocation/free and contiguous-run self-test passed" qemu-serial.log || {
-            echo "PMM self-test marker not found in serial output."
-            exit 1
-          }
-          grep -Fq "[PAGING] Paging enabled." qemu-serial.log || {
-            echo "Paging-enabled marker not found in serial output."
-            exit 1
-          }
-          grep -Fq "Kernel heap initialized" qemu-serial.log || {
-            echo "Kernel heap initialization marker not found in serial output."
-            exit 1
-          }
-          grep -Fq "Kernel task and per-core idle tasks initialized" qemu-serial.log || {
-            echo "Tasking initialization marker not found in serial output."
-            exit 1
-          }
-          grep -Fq "Preemptive scheduler active" qemu-serial.log || {
-            echo "Scheduler initialization marker not found in serial output."
-            exit 1
-          }
-          grep -Fq "Kernel GUI enabled" qemu-serial.log || {
-            echo "Kernel GUI initialization marker not found in serial output."
-            exit 1
-          }
-          echo "QEMU reached PMM, paging, heap, tasking, scheduler, and GUI initialization."
+            if [ "$qemu_status" -ne 124 ]; then
+              cat "${log}" || true
+              echo "QEMU (${cpu_count} CPU) exited unexpectedly with status $qemu_status"
+              exit 1
+            fi
+
+            cat "${log}" >> qemu-serial.log
+            grep -Fq "Frame allocation/free and contiguous-run self-test passed" "${log}" || {
+              echo "PMM self-test failed to reach boot log with ${cpu_count} CPU(s)."
+              cat "${log}" || true
+              exit 1
+            }
+            grep -Fq "[PAGING] Paging enabled." "${log}" || {
+              echo "Paging did not initialize with ${cpu_count} CPU(s)."
+              cat "${log}" || true
+              exit 1
+            }
+            grep -Fq "Kernel heap initialized" "${log}" || {
+              echo "Kernel heap did not initialize with ${cpu_count} CPU(s)."
+              cat "${log}" || true
+              exit 1
+            }
+            grep -Fq "Kernel task and per-core idle tasks initialized" "${log}" || {
+              echo "Tasking did not initialize with ${cpu_count} CPU(s)."
+              cat "${log}" || true
+              exit 1
+            }
+            grep -Fq "Preemptive scheduler active" "${log}" || {
+              echo "Scheduler did not initialize with ${cpu_count} CPU(s)."
+              cat "${log}" || true
+              exit 1
+            }
+            grep -Fq "Kernel GUI enabled" "${log}" || {
+              echo "Kernel GUI did not initialize with ${cpu_count} CPU(s)."
+              cat "${log}" || true
+              exit 1
+            }
+
+            if [ "$cpu_count" -gt 1 ]; then
+              grep -Fq "[SMP] All application processors online." "${log}" || {
+                echo "Not all APs reported online with ${cpu_count} CPU(s)."
+                cat "${log}" || true
+                exit 1
+              }
+            fi
+            echo "QEMU ${cpu_count}-CPU boot passed."
+          done
+
+          echo "QEMU boot validation passed for 1, 2, and 4 CPUs."
+          cat qemu-serial.log
 
       - name: Upload QEMU serial diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: qemu-serial-log
-          path: qemu-serial.log
+          path: qemu-serial*.log
           if-no-files-found: ignore
           retention-days: 7
 
