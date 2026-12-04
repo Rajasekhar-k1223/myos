@@ -120,13 +120,19 @@ int paging_init(void) {
     uint64_t top64 = (uint64_t)pmm_get_max_frames() * PMM_FRAME_SIZE;
     if (top64 > 0xC0000000ULL) top64 = 0xC0000000ULL;
     uint32_t top = (uint32_t)top64;
+    extern void com1_print(const char*);
+    com1_print("[PAGING] Starting RAM identity map.\\n");
     for (uint32_t addr = 0; addr < top; addr += PMM_FRAME_SIZE) {
         if (!paging_map_page_in(kernel_page_directory, addr, addr, 3u))
             return 0;
+        if (addr && (addr & 0x03FFFFFFu) == 0)
+            com1_print("[PAGING] Mapped another 64 MiB.\\n");
     }
+    com1_print("[PAGING] RAM identity map complete.\\n");
 
     /* Identity-map the complete framebuffer range without 32-bit addition
      * overflow. The framebuffer may live in the upper MMIO portion. */
+    com1_print("[PAGING] Mapping framebuffer.\\n");
     extern uint32_t vesa_get_fb_addr(void);
     extern uint32_t vesa_get_fb_size(void);
     uint32_t fb_base = vesa_get_fb_addr();
@@ -143,6 +149,8 @@ int paging_init(void) {
         }
     }
 
+    com1_print("[PAGING] Framebuffer mapping complete.\\n");
+
     /* Map the LAPIC physical address reported by ACPI MADT (fall back to
      * the architectural default when firmware data is unavailable). */
     extern uint32_t local_apic_base;
@@ -158,12 +166,14 @@ int paging_init(void) {
                             0xFED41000u, 3u))
         return 0;
 
+    com1_print("[PAGING] Installing page directory.\\n");
     asm volatile("mov %0, %%cr3" ::
                  "r"((uint32_t)(uintptr_t)kernel_page_directory) : "memory");
     uint32_t cr0;
     asm volatile("mov %%cr0, %0" : "=r"(cr0));
     cr0 |= 0x80010000u; /* Enable paging and supervisor write protection. */
     asm volatile("mov %0, %%cr0" :: "r"(cr0) : "memory");
+    com1_print("[PAGING] Paging enabled.\\n");
     return 1;
 }
 
