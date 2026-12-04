@@ -210,6 +210,7 @@ int task_create(const char* name, void (*entry)(void)) {
 
     memset(t, 0, sizeof(task_t));
     t->id    = next_id++;
+    t->parent_id = task_getpid();
     t->state = TASK_READY;
     t->cpu   = -1;
     strncpy(t->name, name, TASK_NAME_LEN - 1);
@@ -259,6 +260,7 @@ int task_create_user_with_tls(const char* name, uint32_t entry,
 
     memset(t, 0, sizeof(task_t));
     t->id    = next_id++;
+    t->parent_id = task_getpid();
     t->state = TASK_READY;
     t->cpu   = -1;
     strncpy(t->name, name, TASK_NAME_LEN - 1);
