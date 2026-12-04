@@ -45,6 +45,8 @@ QEMU boot/SMP runtime tests remain intentionally deferred until the development 
 
 - Executable input is validated as little-endian ELF32 i386 ET_EXEC before program headers are accessed.
 - The program-header table and all file-backed segment ranges are checked with 64-bit arithmetic.
+- PT_DYNAMIC must be unique, correctly sized and contain a DT_NULL terminator within its file-backed range.
+- PT_TLS is limited to one bounded template and is copied into a dedicated per-process TLS mapping.
 - Load segments must fit below the reserved user-stack region; the entry point must lie inside an executable load segment.
 - Initial argv construction is bounded by the mapped 8 KiB user stack.
 - Executables and exec replacements use a clean address space that shares supervisor kernel mappings but does not inherit old user pages.
