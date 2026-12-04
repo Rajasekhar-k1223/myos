@@ -39,27 +39,34 @@ static void heap_unlock_irqrestore(uint32_t flags) {
         __asm__ volatile("sti" ::: "memory");
 }
 
+static int heap_header_valid(const header_t* block) {
+    if (!block || !heap_base || !heap_capacity) return 0;
+    uintptr_t base = (uintptr_t)heap_base;
+    uintptr_t end = base + heap_capacity;
+    uintptr_t address = (uintptr_t)block;
+    return address >= base &&
+           address <= end - sizeof(header_t) &&
+           ((address - base) & 7u) == 0;
+}
+
 static header_t* heap_find_block(void* ptr) {
     if (!ptr || !heap_base) return NULL;
-    uint8_t* address = (uint8_t*)ptr;
-    if (address < heap_base + sizeof(header_t) ||
-        address >= heap_base + heap_capacity)
+    uintptr_t base = (uintptr_t)heap_base;
+    uintptr_t end = base + heap_capacity;
+    uintptr_t address = (uintptr_t)ptr;
+    if (address < base + sizeof(header_t) || address >= end)
         return NULL;
 
-    for (header_t* b = head; b; b = b->next) {
-        uint8_t* block_address = (uint8_t*)b;
-        if (block_address < heap_base ||
-            block_address + sizeof(header_t) > heap_base + heap_capacity ||
-            b->magic != MAGIC_ALIVE)
+    size_t limit = heap_capacity / sizeof(header_t);
+    for (header_t* b = head; b && limit--; b = b->next) {
+        if (!heap_header_valid(b) || b->magic != MAGIC_ALIVE)
             return NULL;
         if ((void*)(b + 1) == ptr) return b;
-        if (b->next && ((uint8_t*)b->next <= block_address ||
-                        (uint8_t*)b->next >= heap_base + heap_capacity))
+        if (b->next && !heap_header_valid(b->next))
             return NULL;
     }
     return NULL;
 }
-
 int kheap_init(void) {
     head = NULL;
 
@@ -92,8 +99,11 @@ static void* kmalloc_unlocked(size_t size) {
 
     /* Best-fit: find the smallest free block that fits */
     header_t* best = NULL;
-    for (header_t* b = head; b; b = b->next) {
-        if (b->magic != MAGIC_ALIVE) break; /* heap corrupt */
+    size_t limit = heap_capacity / sizeof(header_t);
+    for (header_t* b = head; b && limit--; b = b->next) {
+        if (!heap_header_valid(b) || b->magic != MAGIC_ALIVE ||
+            (b->next && !heap_header_valid(b->next)))
+            break; /* heap corrupt */
         if (b->is_free && b->size >= size) {
             if (!best || b->size < best->size)
                 best = b;
@@ -103,7 +113,8 @@ static void* kmalloc_unlocked(size_t size) {
     if (!best) return NULL;
 
     /* Split if enough room for a new header + at least 8 bytes */
-    if (best->size > size + sizeof(header_t) + 8) {
+    if (best->size >= size &&
+        best->size - size > sizeof(header_t) + 8u) {
         header_t* split = (header_t*)((uint8_t*)best + sizeof(header_t) + size);
         split->size    = best->size - size - sizeof(header_t);
         split->is_free = 1;
@@ -132,7 +143,8 @@ static void kfree_unlocked(void* ptr) {
     b->is_free = 1;
 
     /* Coalesce with next */
-    if (b->next && b->next->is_free && b->next->magic == MAGIC_ALIVE) {
+    if (heap_header_valid(b->next) && b->next->prev == b &&
+        b->next->is_free && b->next->magic == MAGIC_ALIVE) {
         header_t* nx = b->next;
         b->size += sizeof(header_t) + nx->size;
         b->next  = nx->next;
@@ -141,7 +153,8 @@ static void kfree_unlocked(void* ptr) {
     }
 
     /* Coalesce with previous */
-    if (b->prev && b->prev->is_free && b->prev->magic == MAGIC_ALIVE) {
+    if (heap_header_valid(b->prev) && b->prev->next == b &&
+        b->prev->is_free && b->prev->magic == MAGIC_ALIVE) {
         header_t* pv = b->prev;
         pv->size += sizeof(header_t) + b->size;
         pv->next  = b->next;
@@ -174,8 +187,9 @@ void* krealloc(void* ptr, size_t newsize) {
     }
     if ((uint32_t)ptr == 0xF000FF53) {
         extern void terminal_printf(const char*, ...);
+        heap_unlock_irqrestore(flags);
         terminal_printf("FATAL: krealloc got 0xF000FF53 from %x\n", __builtin_return_address(0));
-        while(1);
+        for (;;) __asm__ volatile("cli; hlt");
     }
 
     header_t* b = heap_find_block(ptr);
@@ -192,7 +206,8 @@ void* krealloc(void* ptr, size_t newsize) {
     }
 
     /* Try to absorb the next free block */
-    if (b->next && b->next->is_free &&
+    if (heap_header_valid(b->next) && b->next->prev == b &&
+        b->next->is_free &&
         b->size + sizeof(header_t) + b->next->size >= newsize) {
         header_t* nx = b->next;
         b->size += sizeof(header_t) + nx->size;
@@ -200,7 +215,8 @@ void* krealloc(void* ptr, size_t newsize) {
         if (nx->next) nx->next->prev = b;
         nx->magic = 0;
         /* Re-split if oversized */
-        if (b->size > newsize + sizeof(header_t) + 8) {
+        if (b->size >= newsize &&
+            b->size - newsize > sizeof(header_t) + 8u) {
             header_t* split = (header_t*)((uint8_t*)b + sizeof(header_t) + newsize);
             split->size    = b->size - newsize - sizeof(header_t);
             split->is_free = 1;
@@ -229,7 +245,11 @@ void* krealloc(void* ptr, size_t newsize) {
 void kheap_stats(uint32_t* used_out, uint32_t* free_out, uint32_t* blocks_out) {
     uint32_t flags = heap_lock_irqsave();
     uint32_t used = 0, free = 0, blks = 0;
-    for (header_t* b = head; b && b->magic == MAGIC_ALIVE; b = b->next) {
+    size_t limit = heap_capacity / sizeof(header_t);
+    for (header_t* b = head; b && limit--; b = b->next) {
+        if (!heap_header_valid(b) || b->magic != MAGIC_ALIVE ||
+            (b->next && !heap_header_valid(b->next)))
+            break;
         blks++;
         if (b->is_free) free += (uint32_t)b->size;
         else            used += (uint32_t)b->size;
