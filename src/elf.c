@@ -6,6 +6,20 @@
 #include "kernel.h"
 #include "task.h"
 
+/* Allocate, clear, and map one user page. Keep the physical frame allocated
+ * only after the page-table mapping succeeds. */
+static int elf_map_zero_page(uint32_t virt) {
+    void* frame = pmm_alloc_frame();
+    if (!frame) return 0;
+    memset(frame, 0, PMM_FRAME_SIZE);
+    if (!paging_try_map_page(virt, (uint32_t)(uintptr_t)frame, 7u)) {
+        pmm_free_frame(frame);
+        return 0;
+    }
+    return 1;
+}
+
+
 // ─── Dynamic Linking Helpers ───────────────────────────────────────────────────
 static void load_shared_library(const char* libname, uint32_t load_base) {
     size_t sz;
@@ -23,9 +37,8 @@ static void load_shared_library(const char* libname, uint32_t load_base) {
             uint32_t start_page = vaddr & ~0xFFF;
             uint32_t end_page = (vaddr + memsz + 0xFFF) & ~0xFFF;
             for (uint32_t page = start_page; page < end_page; page += 4096) {
-                void* frame = pmm_alloc_frame();
-                memset(frame, 0, 4096);
-                paging_map_page(page, (uint32_t)frame, 7);
+                if (!elf_map_zero_page(page))
+                    return;
             }
             if (filesz > 0 && offset + filesz <= sz && filesz <= memsz)
                 memcpy((void*)vaddr, lib_data + offset, filesz);
@@ -227,14 +240,11 @@ int elf_load_and_run(const char* filename, const char* args_str) {
             uint32_t start_page = vaddr & ~0xFFF;
             uint32_t end_page = (vaddr + memsz + 0xFFF) & ~0xFFF;
             for (uint32_t page = start_page; page < end_page; page += 4096) {
-                void* frame = pmm_alloc_frame();
-                if (!frame) {
-                    terminal_printf("  [ELF] Out of physical memory.\n");
+                if (!elf_map_zero_page(page)) {
+                    terminal_printf("  [ELF] Unable to allocate or map segment page.\n");
                     paging_switch_directory(old_dir);
                     return -1;
                 }
-                memset(frame, 0, 4096);
-                paging_map_page(page, (uint32_t)frame, 7);
             }
             if (filesz > 0) {
                 if (offset + filesz > file_size || filesz > memsz) {
@@ -250,9 +260,10 @@ int elf_load_and_run(const char* filename, const char* args_str) {
             uint32_t tls_off   = phdrs[i].p_offset;
             uint32_t tls_vaddr = 0xD0000000;
             for (uint32_t pg = 0; pg < tls_size; pg += 4096) {
-                void* pf = pmm_alloc_frame();
-                memset(pf, 0, 4096);
-                paging_map_page(tls_vaddr + pg, (uint32_t)pf, 7);
+                if (!elf_map_zero_page(tls_vaddr + pg)) {
+                    paging_switch_directory(old_dir);
+                    return -1;
+                }
             }
             if (tls_fsz > 0 && tls_off + tls_fsz <= file_size && tls_fsz <= tls_size)
                 memcpy((void*)tls_vaddr, elf_data + tls_off, tls_fsz);
@@ -265,9 +276,10 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     // Allocate User Stack (8KB at 0xB0000000)
     uint32_t user_stack_top = 0xB0000000;
     for (uint32_t p = user_stack_top - 8192; p < user_stack_top; p += 4096) {
-        void* frame = pmm_alloc_frame();
-        memset(frame, 0, 4096);
-        paging_map_page(p, (uint32_t)frame, 7); // User, R/W
+        if (!elf_map_zero_page(p)) {
+            paging_switch_directory(old_dir);
+            return -1;
+        } // User, R/W
     }
 
     // Now that the executable is mapped into the new page directory, resolve dynamic links
@@ -332,6 +344,7 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
     extern uint32_t* paging_clone_directory(void);
     extern void paging_switch_directory(uint32_t* dir);
     
+    uint32_t* old_dir = paging_get_current_dir();
     uint32_t* new_dir = paging_clone_directory();
     if (!new_dir) return -1;
     paging_switch_directory(new_dir);
@@ -347,9 +360,8 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
             uint32_t start_page = vaddr & ~0xFFF;
             uint32_t end_page = (vaddr + memsz + 0xFFF) & ~0xFFF;
             for (uint32_t page = start_page; page < end_page; page += 4096) {
-                void* frame = pmm_alloc_frame();
-                memset(frame, 0, 4096);
-                paging_map_page(page, (uint32_t)frame, 7);
+                if (!elf_map_zero_page(page))
+                    return;
             }
             if (filesz > 0 && offset + filesz <= file_size && filesz <= memsz)
                 memcpy((void*)vaddr, elf_data + offset, filesz);
@@ -358,9 +370,10 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
 
     uint32_t user_stack_top = 0xB0000000;
     for (uint32_t p = user_stack_top - 8192; p < user_stack_top; p += 4096) {
-        void* frame = pmm_alloc_frame();
-        memset(frame, 0, 4096);
-        paging_map_page(p, (uint32_t)frame, 7);
+        if (!elf_map_zero_page(p)) {
+            paging_switch_directory(old_dir);
+            return -1;
+        }
     }
 
     // Resolve dynamic links in the exec environment
