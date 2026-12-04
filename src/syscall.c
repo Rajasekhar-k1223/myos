@@ -488,8 +488,13 @@ static void syscall_handler(struct registers* regs) {
         case 21: { // sys_sigaction(sig, handler)
             int sig = (int)regs->ebx;
             uint32_t handler = regs->ecx;
-            if (sig < 0 || sig > 31) { regs->eax = -1; break; }
+            if (sig < 0 || sig > 31 ||
+                (handler && !paging_user_range_readable(handler, 1))) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             task_t* cur = task_current();
+            if (!cur) { regs->eax = (uint32_t)-1; break; }
             cur->sig_handlers[sig] = handler;
             regs->eax = 0;
             break;
@@ -625,20 +630,28 @@ static void syscall_handler(struct registers* regs) {
         }
         case 35: { // sys_set_thread_area(tls_addr) — set GS base for TLS
             task_t* cur = task_current();
-            if (cur) cur->tls_base = regs->ebx;
+            uint32_t tls_addr = regs->ebx;
+            if (!cur || (tls_addr &&
+                !paging_user_range_writable(tls_addr, 1))) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
+            cur->tls_base = tls_addr;
             regs->eax = 0;
             break;
         }
-        case 24: { // sys_sched_setaffinity(pid, cpumask)
-            uint32_t pid    = regs->ebx;
-            int      cpu    = (int)regs->ecx; /* -1 = any, 0..3 = specific core */
+        case 24: { // sys_sched_setaffinity(pid, cpu)
+            uint32_t pid = regs->ebx;
+            int cpu = (int)regs->ecx; /* -1 = any, otherwise online CPU index */
             regs->eax = (uint32_t)-1;
-            for (int i = 0; i < MAX_TASKS; i++) {
-                if (tasks[i].id == pid && tasks[i].state != TASK_DEAD) {
-                    tasks[i].affinity = cpu;
-                    regs->eax = 0;
-                    break;
-                }
+            /* A process may adjust its own affinity, not another task's. */
+            if (pid != task_getpid() ||
+                cpu < -1 || (cpu >= 0 && cpu >= num_cores))
+                break;
+            task_t* cur = task_current();
+            if (cur) {
+                cur->affinity = cpu;
+                regs->eax = 0;
             }
             break;
         }
@@ -838,9 +851,15 @@ static void syscall_handler(struct registers* regs) {
         case 45: { // sys_audio_play(len, loop)
             extern int sb16_play_pcm(const uint8_t* samples, uint32_t num_samples, int loop);
             extern uint8_t dma_buf[];
-            
-            /* Since userspace wrote directly into dma_buf, we just tell sb16 to play it! */
-            regs->eax = sb16_play_pcm(dma_buf, regs->ebx, regs->ecx);
+            uint32_t length = regs->ebx;
+            uint32_t loop = regs->ecx;
+            /* The mapped DMA area is exactly 64 KiB. Never let userspace
+             * request a playback length beyond that kernel-owned buffer. */
+            if (length == 0 || length > 65536u || loop > 1u) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
+            regs->eax = sb16_play_pcm(dma_buf, length, (int)loop);
             break;
         }
         default:
