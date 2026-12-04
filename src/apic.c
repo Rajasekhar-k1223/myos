@@ -87,7 +87,11 @@ int apic_send_tlb_shootdown(void) {
     uint32_t flags;
     asm volatile("pushfl; popl %0; cli" : "=r"(flags) :: "memory");
     while (__sync_lock_test_and_set(&tlb_shootdown_lock, 1u)) {
+        /* A concurrent shootdown may be waiting for this CPU's IPI ACK.
+         * Temporarily accept interrupts while contending for the lock. */
+        asm volatile("sti" ::: "memory");
         while (tlb_shootdown_lock) asm volatile("pause");
+        asm volatile("cli" ::: "memory");
     }
 
     int expected = ap_count;
