@@ -5,6 +5,7 @@
 #include "string.h"
 #include "gdt.h"
 #include "acpi.h"
+#include "apic.h"
 #include "idt.h"
 #include "keyboard.h"
 #include "pit.h"
@@ -559,6 +560,11 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
 
     /* ── Core subsystems ── */
     boot_section("Core Subsystems");
+
+    /* Discover the LAPIC address and processor APIC IDs before GDT/TSS and
+     * scheduler initialization. These tables are accessible before paging. */
+    acpi_init();
+    apic_init();
 
     gdt_init();
     boot_ok("GDT", "3 descriptors: null / kernel-code / kernel-data");
