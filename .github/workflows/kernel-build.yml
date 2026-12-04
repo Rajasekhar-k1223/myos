@@ -75,15 +75,27 @@ jobs:
             echo "PMM self-test marker not found in serial output."
             exit 1
           }
-          grep -Fq "Paging on -" qemu-serial.log || {
-            echo "Paging initialization marker not found in serial output."
+          grep -Fq "[PAGING] Paging enabled." qemu-serial.log || {
+            echo "Paging-enabled marker not found in serial output."
             exit 1
           }
           grep -Fq "Kernel heap initialized" qemu-serial.log || {
             echo "Kernel heap initialization marker not found in serial output."
             exit 1
           }
-          echo "QEMU reached PMM, paging, and kernel-heap initialization."
+          grep -Fq "Kernel task and per-core idle tasks initialized" qemu-serial.log || {
+            echo "Tasking initialization marker not found in serial output."
+            exit 1
+          }
+          grep -Fq "Preemptive scheduler active" qemu-serial.log || {
+            echo "Scheduler initialization marker not found in serial output."
+            exit 1
+          }
+          grep -Fq "Kernel GUI enabled" qemu-serial.log || {
+            echo "Kernel GUI initialization marker not found in serial output."
+            exit 1
+          }
+          echo "QEMU reached PMM, paging, heap, tasking, scheduler, and GUI initialization."
 
       - name: Upload QEMU serial diagnostics
         if: always()
