@@ -105,7 +105,8 @@ static void syscall_handler(struct registers* regs) {
             uint8_t* buf = (uint8_t*)(uintptr_t)regs->ecx;
             uint32_t max_size = regs->edx;
             if (!copy_user_cstring(name, sizeof(name), regs->ebx) ||
-                !buf || max_size > 0x01000000u) {
+                !buf || max_size > 0x01000000u ||
+                !paging_user_range_writable(regs->ecx, max_size)) {
                 regs->eax = (uint32_t)-1;
                 break;
             }
@@ -235,8 +236,13 @@ static void syscall_handler(struct registers* regs) {
         }
         case 9: { // sys_read(fd, buf, count)
             int fd = (int)regs->ebx;
-            uint8_t* buf = (uint8_t*)regs->ecx;
+            uint8_t* buf = (uint8_t*)(uintptr_t)regs->ecx;
             uint32_t count = regs->edx;
+            if ((!buf && count) ||
+                !paging_user_range_writable(regs->ecx, count)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             
             if (fd < 0 || fd >= 16 || !open_files[fd].used) {
                 regs->eax = -1;
@@ -368,9 +374,10 @@ static void syscall_handler(struct registers* regs) {
             break;
         }
         case 16: { // sys_stat(path, statbuf)
-            const char* path = (const char*)regs->ebx;
-            uint32_t* statbuf = (uint32_t*)regs->ecx;
-            if (path && statbuf) {
+            char path[128];
+            uint32_t* statbuf = (uint32_t*)(uintptr_t)regs->ecx;
+            if (copy_user_cstring(path, sizeof(path), regs->ebx) &&
+                statbuf && paging_user_range_writable(regs->ecx, 4u)) {
                 size_t sz = 0;
                 if (tar_get_file(path, &sz)) {
                     statbuf[0] = sz; // size
@@ -382,8 +389,11 @@ static void syscall_handler(struct registers* regs) {
             break;
         }
         case 17: { // sys_pipe(pipefd)
-            int* pipefd = (int*)regs->ebx;
-            if (!pipefd) { regs->eax = -1; break; }
+            int* pipefd = (int*)(uintptr_t)regs->ebx;
+            if (!pipefd || !paging_user_range_writable(regs->ebx, 2u * sizeof(int))) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             int fd1 = -1, fd2 = -1;
             for (int i = 3; i < 16; i++) {
                 if (!open_files[i].used) {
@@ -493,7 +503,11 @@ static void syscall_handler(struct registers* regs) {
             // Actually, we can just read from the user stack!
             // EBP/ESP points to the user stack inside the kernel due to syscall interrupt.
             // User stack is at regs->useresp.
-            uint32_t* ustack = (uint32_t*)regs->useresp;
+            uint32_t* ustack = (uint32_t*)(uintptr_t)regs->useresp;
+            if (!paging_user_range_readable(regs->useresp, 4u * sizeof(uint32_t))) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             // ustack[0] = return address of sys_sigreturn (which is in the trampoline)
             // ustack[1] = old EIP
             // ustack[2] = old EFLAGS
@@ -511,18 +525,30 @@ static void syscall_handler(struct registers* regs) {
             void*    _arg = (void*)(uintptr_t)regs->edx;
             if (_req == 0x5413) { // TIOCGWINSZ
                 uint16_t* ws = (uint16_t*)(uintptr_t)regs->edx;
-                if (ws) { ws[0]=25; ws[1]=80; ws[2]=1024; ws[3]=768; }
+                if (!ws || !paging_user_range_writable(regs->edx, 8u)) {
+                    regs->eax = (uint32_t)-1;
+                    break;
+                }
+                ws[0]=25; ws[1]=80; ws[2]=1024; ws[3]=768;
                 regs->eax = 0;
             } else if (_req == 0x5414) { // TIOCSWINSZ
                 regs->eax = 0;
             } else if (_req == 0x5401) { // TCGETS
-                if (_arg) memset(_arg, 0, 60);
+                if (!_arg || !paging_user_range_writable(regs->edx, 60u)) {
+                    regs->eax = (uint32_t)-1;
+                    break;
+                }
+                memset(_arg, 0, 60);
                 regs->eax = 0;
             } else if (_req == 0x5402 || _req == 0x5403) { // TCSETS / TCSETSW
                 regs->eax = 0;
             } else if (_req == 0x541B) { // FIONREAD
                 uint32_t* av = (uint32_t*)(uintptr_t)regs->edx;
-                if (av) *av = 0;
+                if (!av || !paging_user_range_writable(regs->edx, sizeof(uint32_t))) {
+                    regs->eax = (uint32_t)-1;
+                    break;
+                }
+                *av = 0;
                 regs->eax = 0;
             } else if (_req == 0x5421) { // FIONBIO
                 regs->eax = 0;
@@ -538,12 +564,20 @@ static void syscall_handler(struct registers* regs) {
         }
         case 27: { // sys_msgsnd
             extern int ipc_msgsnd(int, const void*, uint32_t, int);
+            if (!paging_user_range_readable(regs->ecx, regs->edx)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             regs->eax = (uint32_t)ipc_msgsnd((int)regs->ebx,
                             (const void*)(uintptr_t)regs->ecx, regs->edx, 0);
             break;
         }
         case 28: { // sys_msgrcv
             extern int ipc_msgrcv(int, void*, uint32_t, long, int);
+            if (!paging_user_range_writable(regs->ecx, regs->edx)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             regs->eax = (uint32_t)ipc_msgrcv((int)regs->ebx,
                             (void*)(uintptr_t)regs->ecx, regs->edx, 0, 0);
             break;
@@ -565,12 +599,20 @@ static void syscall_handler(struct registers* regs) {
         }
         case 32: { // sys_send(fd, buf, len)
             extern int raw_socket_send(int, const uint8_t*, uint32_t);
+            if (!paging_user_range_readable(regs->ecx, regs->edx)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             regs->eax = (uint32_t)raw_socket_send((int)regs->ebx,
                             (const uint8_t*)(uintptr_t)regs->ecx, regs->edx);
             break;
         }
         case 33: { // sys_recv(fd, buf, max_len)
             extern int raw_socket_recv(int, uint8_t*, uint32_t, uint32_t);
+            if (!paging_user_range_writable(regs->ecx, regs->edx)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             regs->eax = (uint32_t)raw_socket_recv((int)regs->ebx,
                             (uint8_t*)(uintptr_t)regs->ecx, regs->edx, 5000);
             break;
@@ -637,8 +679,8 @@ static void syscall_handler(struct registers* regs) {
         case 38: { // sys_get_fb_info
             extern uint32_t vesa_width;
             extern uint32_t vesa_height;
-            uint32_t* info = (uint32_t*)regs->ebx;
-            if (info) {
+            uint32_t* info = (uint32_t*)(uintptr_t)regs->ebx;
+            if (info && paging_user_range_writable(regs->ebx, 4u * sizeof(uint32_t))) {
                 info[0] = vesa_width;
                 info[1] = vesa_height;
                 info[2] = vesa_width * 4;
@@ -649,7 +691,11 @@ static void syscall_handler(struct registers* regs) {
         }
         case 39: { // sys_read_event
             uint32_t type = regs->ebx;
-            uint32_t* ev = (uint32_t*)regs->ecx;
+            uint32_t* ev = (uint32_t*)(uintptr_t)regs->ecx;
+            if (!ev || !paging_user_range_writable(regs->ecx, 3u * sizeof(uint32_t))) {
+                regs->eax = 0;
+                break;
+            }
             if (type == 1 && ev) { // keyboard
                 extern char keyboard_poll_char(void);
                 ev[0] = (uint32_t)keyboard_poll_char();
@@ -688,6 +734,10 @@ static void syscall_handler(struct registers* regs) {
             int qid = (int)regs->ebx;
             const void* buf = (const void*)(uintptr_t)regs->ecx;
             uint32_t sz = regs->edx;
+            if (!paging_user_range_readable(regs->ecx, sz)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             regs->eax = (uint32_t)ipc_msgsnd(qid, buf, sz, 0);
             break;
         }
@@ -697,6 +747,10 @@ static void syscall_handler(struct registers* regs) {
             void* buf = (void*)(uintptr_t)regs->ecx;
             uint32_t sz = regs->edx;
             long mtype = (long)regs->esi;
+            if (!paging_user_range_writable(regs->ecx, sz)) {
+                regs->eax = (uint32_t)-1;
+                break;
+            }
             regs->eax = (uint32_t)ipc_msgrcv(qid, buf, sz, mtype, 1); /* IPC_NOWAIT */
             break;
         }
