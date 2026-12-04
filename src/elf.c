@@ -8,6 +8,31 @@
 
 extern uint32_t* kernel_page_directory;
 
+static void elf_boot_diag(const char* message) {
+    extern void com1_print(const char*);
+    com1_print("[ELF] ");
+    com1_print(message);
+    com1_print("\n");
+}
+
+static uint32_t elf_disable_local_preemption(void) {
+    uint32_t flags;
+    __asm__ volatile("pushfl; popl %0; cli" : "=r"(flags) :: "memory");
+    return flags;
+}
+
+static void elf_restore_local_preemption(uint32_t flags) {
+    if (flags & (1u << 9))
+        __asm__ volatile("sti" ::: "memory");
+}
+
+static void elf_abort_user_load(uint32_t* old_dir, uint32_t* new_dir,
+                                uint32_t irq_flags) {
+    paging_switch_directory(old_dir);
+    paging_destroy_directory(new_dir);
+    elf_restore_local_preemption(irq_flags);
+}
+
 /* Allocate, clear, and map one user page. Keep the physical frame allocated
  * only after the page-table mapping succeeds. */
 static int elf_map_zero_page(uint32_t virt) {
@@ -231,6 +256,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     const uint8_t* elf_data = (const uint8_t*)tar_get_file(filename, &file_size);
     
     if (!elf_data) {
+        elf_boot_diag("initrd executable not found");
         terminal_printf("  [ELF] File not found: %s\n", filename);
         return -1;
     }
@@ -239,6 +265,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     const Elf32_Phdr* validated_phdrs = 0;
     if (!elf_validate_image(elf_data, file_size,
                             &validated_header, &validated_phdrs)) {
+        elf_boot_diag("invalid or unsupported ELF image");
         terminal_printf("  [ELF] Invalid or unsupported ELF32 executable.\n");
         return -1;
     }
@@ -251,9 +278,18 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     uint32_t* old_dir = paging_get_current_dir();
     uint32_t* new_dir = paging_create_user_directory();
     if (!new_dir) {
+        elf_boot_diag("unable to allocate user page directory");
         terminal_printf("  [ELF] Unable to allocate a clean user page directory.\n");
         return -1;
     }
+
+    /* This loader temporarily runs with the user CR3 active so it can copy
+     * segment bytes directly to their virtual addresses. A timer preemption
+     * would let the scheduler restore the kernel CR3 for this kernel thread;
+     * when the loader resumed it would write/map through the wrong directory.
+     * Keep this short per-CPU critical section unpreemptible until kernel CR3
+     * has been restored. Other CPUs remain free to run. */
+    uint32_t irq_flags = elf_disable_local_preemption();
     paging_switch_directory(new_dir);
     
     const Elf32_Phdr* phdrs = validated_phdrs;
@@ -268,17 +304,17 @@ int elf_load_and_run(const char* filename, const char* args_str) {
             uint32_t end_page = (vaddr + memsz + 0xFFF) & ~0xFFF;
             for (uint32_t page = start_page; page < end_page; page += 4096) {
                 if (!elf_map_zero_page(page)) {
+                    elf_boot_diag("unable to allocate/map ELF segment page");
                     terminal_printf("  [ELF] Unable to allocate or map segment page.\n");
-                    paging_switch_directory(old_dir);
-                    paging_destroy_directory(new_dir);
+                    elf_abort_user_load(old_dir, new_dir, irq_flags);
                     return -1;
                 }
             }
             if (filesz > 0) {
                 if (offset + filesz > file_size || filesz > memsz) {
+                    elf_boot_diag("ELF segment bounds invalid");
                     terminal_printf("  [ELF] Segment bounds invalid.\n");
-                    paging_switch_directory(old_dir);
-                    paging_destroy_directory(new_dir);
+                    elf_abort_user_load(old_dir, new_dir, irq_flags);
                     return -1;
                 }
                 memcpy((void*)vaddr, elf_data + offset, filesz);
@@ -289,8 +325,8 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     uint32_t tls_base = 0;
     if (!elf_load_tls(phdrs, header->e_phnum, elf_data, file_size,
                       &tls_base)) {
-        paging_switch_directory(old_dir);
-        paging_destroy_directory(new_dir);
+        elf_boot_diag("unable to load TLS segment");
+        elf_abort_user_load(old_dir, new_dir, irq_flags);
         return -1;
     }
 
@@ -298,15 +334,15 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     uint32_t user_stack_top = 0xB0000000;
     for (uint32_t p = user_stack_top - 8192; p < user_stack_top; p += 4096) {
         if (!elf_map_zero_page(p)) {
-            paging_switch_directory(old_dir);
-            paging_destroy_directory(new_dir);
+            elf_boot_diag("unable to allocate/map user stack page");
+            elf_abort_user_load(old_dir, new_dir, irq_flags);
             return -1;
         } // User, R/W
     }
 
     if (!elf_apply_segment_permissions(validated_phdrs, header->e_phnum)) {
-        paging_switch_directory(old_dir);
-        paging_destroy_directory(new_dir);
+        elf_boot_diag("unable to set ELF segment permissions");
+        elf_abort_user_load(old_dir, new_dir, irq_flags);
         terminal_printf("  [ELF] Unable to apply segment permissions.\n");
         return -1;
     }
@@ -314,8 +350,8 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     uint32_t initial_sp = 0;
     if (!elf_build_initial_stack(user_stack_top, filename, args_str,
                                  &initial_sp)) {
-        paging_switch_directory(old_dir);
-        paging_destroy_directory(new_dir);
+        elf_boot_diag("unable to build initial user stack");
+        elf_abort_user_load(old_dir, new_dir, irq_flags);
         terminal_printf("  [ELF] Arguments exceed the user stack.\n");
         return -1;
     }
@@ -331,10 +367,13 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     int pid = task_create_user_with_tls(filename, header->e_entry,
                                         user_stack_top, new_dir, tls_base);
     if (pid < 0) {
+        elf_boot_diag("unable to create user task");
         paging_destroy_directory(new_dir);
+        elf_restore_local_preemption(irq_flags);
         terminal_printf("  [ELF] Unable to create user task.\n");
         return -1;
     }
+    elf_restore_local_preemption(irq_flags);
     terminal_printf("  [ELF] Spawning Ring 3 Task for %s (PID %d)...\n", filename, pid);
     return pid;
 }

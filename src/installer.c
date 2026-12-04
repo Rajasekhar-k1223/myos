@@ -162,6 +162,9 @@ static void next_btn_event_cb(void* e) {
     extern void* lv_disp_get_default(void);
     extern void lv_obj_set_size(void*, int, int);
     extern void lv_obj_align(void*, int, int, int);
+    extern void lv_obj_set_style_border_opa(void*, uint8_t, int);
+    extern void lv_obj_set_style_bg_grad_color(void*, uint32_t, int);
+    extern void lv_obj_set_style_bg_grad_dir(void*, int, int);
     extern void* lv_label_create(void*);
     extern void lv_label_set_text(void*, const char*);
     extern void lv_obj_set_style_bg_color(void*, uint32_t, int);
@@ -210,6 +213,7 @@ void installer_lvgl_init(void) {
 
     extern void* lv_group_create(void);
     extern void lv_group_set_default(void*);
+    extern void lv_group_add_obj(void*, void*);
     extern void lv_indev_set_group(void*, void*);
     extern void* indev_keypad;
     void* group = lv_group_create();

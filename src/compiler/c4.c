@@ -7,6 +7,11 @@
 // Written by Robert Swierczek
 
 // minimal custom libc used
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
 
 char *p, *lp, // current position in source code
      *data;   // data/bss pointer

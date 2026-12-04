@@ -65,6 +65,7 @@ window_t* wm_create_window(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const
 void wm_draw_string_window(window_t* win, uint32_t x, uint32_t y, const char* str, uint32_t fg);
 void wm_draw_string_window_scaled(window_t* win, uint32_t x, uint32_t y, const char* str, uint32_t fg, int scale);
 void wm_putchar(window_t* win, char c);
+void wm_terminal_print(window_t* win, const char* str);
 void wm_process_events(void);
 void wm_toast(const char* msg, uint32_t duration_ticks);
 void wm_set_wallpaper(const char* filename);
