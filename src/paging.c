@@ -25,7 +25,7 @@ static inline uint8_t cow_ref_read(uint32_t frame) {
 static void cow_ref_add_mapping(uint32_t frame) {
     if (frame >= PMM_MAX_FRAMES) {
         extern void com1_print(const char*);
-        com1_print("[PAGING] FATAL: COW reference requested for unmanaged frame.\\n");
+        com1_print("[PAGING] FATAL: COW reference requested for unmanaged frame.\n");
         for (;;) asm volatile("cli; hlt");
     }
     uint8_t old_value, new_value;
