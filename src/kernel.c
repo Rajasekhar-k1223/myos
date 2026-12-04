@@ -638,12 +638,16 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     com1_print("[BOOTDIAG] TLB shootdown handler registered.\n");
     {
         char det[64];
+        com1_print("[BOOTDIAG] Preparing paging status text.\n");
         uint32_t mapped_mb = pmm_get_max_frames() / 256u;
         if (mapped_mb > 3072u) mapped_mb = 3072u;
         snprintf(det, sizeof(det),
                  "Paging on - %u MB identity mapped + GOP FB @ 0x%08X (%ux%u)",
                  mapped_mb, fb_addr, fb_w, fb_h);
+        com1_print("[BOOTDIAG] Paging status text prepared.\n");
+        com1_print("[BOOTDIAG] Reporting paging status.\n");
         boot_ok("PGN", det);
+        com1_print("[BOOTDIAG] Paging status reported.\n");
     }
 
     com1_print("[BOOTDIAG] Calling kheap_init.\n");
