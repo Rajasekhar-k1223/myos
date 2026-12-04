@@ -442,7 +442,7 @@ void schedule(void) {
 
     unlock_sched();
     
-    static cpu_context_t dummy_ctx[MAX_CORES];
+    static cpu_context_t dummy_ctx[MAX_APIC_IDS];
     cpu_context_t* old_ctx = (old != -1) ? &tasks[old].ctx : &dummy_ctx[core_id];
     
     context_switch(old_ctx, &tasks[next].ctx);
