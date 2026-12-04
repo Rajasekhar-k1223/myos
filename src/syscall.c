@@ -1,4 +1,5 @@
 #include "syscall.h"
+#include "acpi.h"
 #include "idt.h"
 #include "kernel.h"
 #include "task.h"
