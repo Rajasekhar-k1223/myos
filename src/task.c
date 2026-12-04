@@ -345,9 +345,12 @@ int task_waitpid(int pid) {
     /* Check and transition atomically so the child cannot exit between the
      * existence check and putting the current task to sleep. */
     int found = 0;
+    int already_exited = 0;
     for (int i = 0; i < MAX_TASKS; i++) {
         if (tasks[i].id == (uint32_t)pid && tasks[i].state != TASK_DEAD) {
             found = 1;
+            already_exited = (tasks[i].state == TASK_ZOMBIE ||
+                              tasks[i].state == TASK_REAPING);
             break;
         }
     }
@@ -355,6 +358,10 @@ int task_waitpid(int pid) {
     if (!found || current < 0 || current >= MAX_TASKS) {
         unlock_sched();
         return -1;
+    }
+    if (already_exited) {
+        unlock_sched();
+        return 0;
     }
 
     tasks[current].state = TASK_WAITING;
