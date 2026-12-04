@@ -6,7 +6,7 @@
  * Best-fit free list heap with forward+backward coalescing.
  * 8-byte aligned allocations; doubly-linked block list for O(1) coalesce.
  */
-typedef struct header {
+typedef struct __attribute__((aligned(8))) header {
     size_t         size;    /* usable bytes (excludes this header) */
     struct header* prev;
     struct header* next;
