@@ -619,9 +619,11 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     paging_register_tlb_handler(); /* IPI vector 0x3E for SMP TLB shootdown */
     {
         char det[64];
+        uint32_t mapped_mb = pmm_get_max_frames() / 256u;
+        if (mapped_mb > 3072u) mapped_mb = 3072u;
         snprintf(det, sizeof(det),
-                 "Paging on - 256 MB mapped + GOP FB @ 0x%08X (%ux%u)",
-                 fb_addr, fb_w, fb_h);
+                 "Paging on - %u MB identity mapped + GOP FB @ 0x%08X (%ux%u)",
+                 mapped_mb, fb_addr, fb_w, fb_h);
         boot_ok("PGN", det);
     }
 
