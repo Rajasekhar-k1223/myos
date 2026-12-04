@@ -141,6 +141,41 @@ void paging_map_page(uint32_t virt, uint32_t phys, uint32_t flags) {
     (void)paging_try_map_page(virt, phys, flags);
 }
 
+/* Remove a user mapping. release_frame is used only for mappings whose
+ * physical frame is owned by the caller (for example, mmap rollback). */
+int paging_unmap_user_page(uint32_t virt, int release_frame) {
+    if (virt & 0xFFFu) return 0;
+    uint32_t* dir = paging_get_current_dir();
+    if (!dir) return 0;
+
+    uint32_t pdindex = virt >> 22;
+    uint32_t ptindex = (virt >> 12) & 0x03FFu;
+    uint32_t pde = dir[pdindex];
+    if (!(pde & 1u) || !(pde & PTE_USER)) return 0;
+
+    uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
+    uint32_t pte = pt[ptindex];
+    if (!(pte & 1u) || !(pte & PTE_USER)) return 0;
+
+    pt[ptindex] = 0;
+    asm volatile("invlpg (%0)" :: "r"(virt) : "memory");
+
+    if (release_frame) {
+        uint32_t phys = pte & ~0xFFFu;
+        if (cow_count(phys) > 0) cow_dec(phys);
+        else pmm_free_frame((void*)(uintptr_t)phys);
+    }
+
+    /* A user page table can also contain copied supervisor mappings. Free
+     * it only when every entry is absent. */
+    for (uint32_t i = 0; i < 1024u; ++i)
+        if (pt[i] & 1u) return 1;
+
+    pmm_free_frame(pt);
+    dir[pdindex] = 0;
+    return 1;
+}
+
 int paging_init(void) {
     kernel_page_directory = 0;
     uint32_t* new_dir = (uint32_t*)pmm_alloc_frame();
