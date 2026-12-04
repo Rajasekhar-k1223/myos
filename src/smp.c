@@ -120,10 +120,10 @@ void smp_init(void) {
         asm volatile("pause");
     }
 
-    terminal_printf("[SMP] %d APs active.\\n", ap_count);
+    terminal_printf("[SMP] %d APs active.\n", ap_count);
     if (ap_count >= (num_cores - 1)) {
-        com1_print("[SMP] All application processors online.\\n");
+        com1_print("[SMP] All application processors online.\n");
     } else {
-        com1_print("[SMP] AP startup incomplete.\\n");
+        com1_print("[SMP] AP startup incomplete.\n");
     }
 }
