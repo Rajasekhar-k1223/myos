@@ -34,7 +34,7 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - A waiter relinquishes CPU ownership before scheduling.
 - Child exit wakes only tasks in `TASK_WAITING` for that PID.
 - Calling waitpid after the child has already entered zombie/reaping state returns immediately.
-- A bounded completed-PID history also allows waitpid to succeed after the reaper has released the task slot.
+- `waitpid` accepts only a direct child of the calling task; the bounded completion history retains both PID and parent PID so a reaped child remains waitable without exposing another parent's completion.
 
 ## Validation status
 
@@ -45,12 +45,12 @@ QEMU boot/SMP runtime tests remain intentionally deferred until the development 
 
 - Executable input is validated as little-endian ELF32 i386 ET_EXEC before program headers are accessed.
 - The program-header table and all file-backed segment ranges are checked with 64-bit arithmetic.
-- PT_DYNAMIC must be unique, correctly sized and contain a DT_NULL terminator within its file-backed range.
+- Images containing PT_DYNAMIC are rejected until dynamic metadata and relocation processing have complete mapped-range and symbol-index validation.
 - PT_TLS is limited to one bounded template and is copied into a dedicated per-process TLS mapping.
 - Load segments must fit below the reserved user-stack region; the entry point must lie inside an executable load segment.
 - Initial argv construction is bounded by the mapped 8 KiB user stack.
 - Executables and exec replacements use a clean address space that shares supervisor kernel mappings but does not inherit old user pages.
-- PT_LOAD write permissions are applied after the loader and dynamic-link relocation writes complete. COW mappings are never made writable by bypassing their reference accounting.
+- PT_LOAD write permissions are applied after segment loading. COW mappings are never made writable by bypassing their reference accounting.
 
 ## ELF dynamic-linking support boundary
 
