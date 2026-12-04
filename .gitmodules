@@ -1,2 +1,4 @@
 [submodule "lvgl"]
-	ignore = all
+    path = lvgl
+    url = https://github.com/lvgl/lvgl.git
+    ignore = all
