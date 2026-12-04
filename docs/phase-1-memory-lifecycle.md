@@ -23,6 +23,13 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - TLB shootdown waits for bounded ICR delivery and acknowledgements from every other online CPU. A timeout is fail-stop: fork does not continue with potentially stale writable translations.
 - An AP enables interrupts before incrementing the online-AP count, and its scheduler timer starts only after publication. A CPU is therefore never counted as a shootdown target before it can receive the IPI.
 
+## User mapping rollback
+
+- `sys_mmap` uses 64-bit size rounding and end-address calculations before allocating frames.
+- The mmap allocator rejects ranges outside its reserved window and refuses to replace an existing user mapping.
+- If any frame allocation or page mapping fails, every page installed by that call is unmapped and its owned frame is released; `mmap_next` advances only after the complete request succeeds.
+- Empty private user page tables are released when their final mapping is removed.
+
 ## ELF load and exec rollback
 
 - A failed ELF load switches back to the previous CR3 before destroying the partially built directory.
