@@ -31,8 +31,10 @@ context_switch:
     mov  %esp, 12(%eax)
     mov  %ebx, 16(%eax)
     mov  %edx, 20(%eax)
-    /* skip ecx (used as new-ptr), save caller's ecx via the stack */
-    mov  %eax, 28(%eax)      /* save eax (will be overwritten on restore) */
+    /* EAX and ECX are caller-saved under the i386 C ABI. The switch routine
+     * uses them as scratch registers, so they are intentionally not preserved. */
+    movl $0, 24(%eax)
+    movl $0, 28(%eax)
     /* save return address as EIP */
     mov  (%esp), %edx
     mov  %edx,  32(%eax)
@@ -47,11 +49,11 @@ context_switch:
     mov   8(%ecx), %ebp
     mov  16(%ecx), %ebx
     mov  20(%ecx), %edx
-    /* restore EFLAGS */
+    /* Restore the new stack before restoring IF. If the new EFLAGS enables
+     * interrupts, any interrupt must land on the new task's valid stack. */
+    mov  12(%ecx), %esp
     push 36(%ecx)
     popf
-    /* restore stack pointer */
-    mov  12(%ecx), %esp
     /* jump to caller by popping return address from restored stack */
     ret
 
