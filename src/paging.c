@@ -153,7 +153,8 @@ int paging_user_range_writable(uint32_t address, uint32_t length) {
         uint32_t pd_index = (uint32_t)(page >> 22);
         uint32_t pt_index = ((uint32_t)page >> 12) & 0x03FFu;
         uint32_t pde = dir[pd_index];
-        if (!(pde & 1u) || !(pde & PTE_USER)) return 0;
+        if (!(pde & 1u) || !(pde & PTE_USER) ||
+            !(pde & PTE_WRITABLE)) return 0;
         uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
         uint32_t pte = pt[pt_index];
         if (!(pte & 1u) || !(pte & PTE_USER) || !(pte & PTE_WRITABLE))
