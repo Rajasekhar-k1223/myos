@@ -9,6 +9,9 @@
 /* Allocate, clear, and map one user page. Keep the physical frame allocated
  * only after the page-table mapping succeeds. */
 static int elf_map_zero_page(uint32_t virt) {
+    /* PT_LOAD segments can share a boundary page. Do not allocate and replace
+     * an already-installed user page when that happens. */
+    if (paging_is_user_page_mapped(virt)) return 1;
     void* frame = pmm_alloc_frame();
     if (!frame) return 0;
     memset(frame, 0, PMM_FRAME_SIZE);
