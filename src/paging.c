@@ -100,8 +100,12 @@ static int paging_map_page_in(uint32_t* dir, uint32_t virt,
     return 1;
 }
 
+int paging_try_map_page(uint32_t virt, uint32_t phys, uint32_t flags) {
+    return paging_map_page_in(paging_get_current_dir(), virt, phys, flags);
+}
+
 void paging_map_page(uint32_t virt, uint32_t phys, uint32_t flags) {
-    (void)paging_map_page_in(paging_get_current_dir(), virt, phys, flags);
+    (void)paging_try_map_page(virt, phys, flags);
 }
 
 int paging_init(void) {
