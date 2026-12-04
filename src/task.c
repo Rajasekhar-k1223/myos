@@ -218,6 +218,12 @@ int task_fork(struct registers* regs) {
     child->cpu   = -1;
     child->affinity = parent->affinity;
     child->page_directory = paging_clone_directory();
+    if (!child->page_directory) {
+        memset(child, 0, sizeof(task_t));
+        child->state = TASK_DEAD;
+        unlock_sched();
+        return -1;
+    }
 
     uint32_t offset = (uint32_t)child->stack - (uint32_t)parent->stack;
     child->kernel_stack += offset;
