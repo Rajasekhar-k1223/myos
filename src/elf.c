@@ -243,6 +243,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
                 if (!elf_map_zero_page(page)) {
                     terminal_printf("  [ELF] Unable to allocate or map segment page.\n");
                     paging_switch_directory(old_dir);
+                    paging_destroy_directory(new_dir);
                     return -1;
                 }
             }
@@ -250,6 +251,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
                 if (offset + filesz > file_size || filesz > memsz) {
                     terminal_printf("  [ELF] Segment bounds invalid.\n");
                     paging_switch_directory(old_dir);
+                    paging_destroy_directory(new_dir);
                     return -1;
                 }
                 memcpy((void*)vaddr, elf_data + offset, filesz);
@@ -262,6 +264,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
             for (uint32_t pg = 0; pg < tls_size; pg += 4096) {
                 if (!elf_map_zero_page(tls_vaddr + pg)) {
                     paging_switch_directory(old_dir);
+                    paging_destroy_directory(new_dir);
                     return -1;
                 }
             }
@@ -278,6 +281,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     for (uint32_t p = user_stack_top - 8192; p < user_stack_top; p += 4096) {
         if (!elf_map_zero_page(p)) {
             paging_switch_directory(old_dir);
+            paging_destroy_directory(new_dir);
             return -1;
         } // User, R/W
     }
@@ -328,6 +332,11 @@ int elf_load_and_run(const char* filename, const char* args_str) {
 
     extern int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory);
     int pid = task_create_user(filename, header->e_entry, user_stack_top, new_dir);
+    if (pid < 0) {
+        paging_destroy_directory(new_dir);
+        terminal_printf("  [ELF] Unable to create user task.\n");
+        return -1;
+    }
     terminal_printf("  [ELF] Spawning Ring 3 Task for %s (PID %d)...\n", filename, pid);
     return pid;
 }
@@ -362,6 +371,7 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
             for (uint32_t page = start_page; page < end_page; page += 4096) {
                 if (!elf_map_zero_page(page)) {
                     paging_switch_directory(old_dir);
+                    paging_destroy_directory(new_dir);
                     return -1;
                 }
             }
@@ -374,6 +384,7 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
     for (uint32_t p = user_stack_top - 8192; p < user_stack_top; p += 4096) {
         if (!elf_map_zero_page(p)) {
             paging_switch_directory(old_dir);
+            paging_destroy_directory(new_dir);
             return -1;
         }
     }
@@ -383,6 +394,9 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
 
     task_t* cur = task_current();
     cur->page_directory = new_dir;
+    paging_switch_directory(new_dir);
+    if (old_dir != new_dir && old_dir != kernel_page_directory)
+        paging_destroy_directory(old_dir);
     
     // --- Parse args and push to stack ---
     uint32_t sp = user_stack_top;
