@@ -51,9 +51,9 @@ static int copy_user_cstring(char* dst, uint32_t capacity, uint32_t user_src) {
             !paging_user_range_readable((uint32_t)address, 1u))
             return 0;
         dst[i] = *(const volatile char*)(uintptr_t)(uint32_t)address;
-        if (dst[i] == '\\0') return 1;
+        if (dst[i] == '\0') return 1;
     }
-    dst[capacity - 1u] = '\\0';
+    dst[capacity - 1u] = '\0';
     return 0;
 }
 
