@@ -75,5 +75,7 @@ relocation targets against mapped load segments. Continuing to execute that
 path would permit malformed binaries to read or write outside their validated
 image. Static executables remain supported; dynamic shared-library loading is
 deferred until a complete bounded ELF dynamic-metadata and relocation
-implementation is available. This is an explicit safety boundary, not a claim
-that dynamic linking is complete.
+implementation is available. Bundled userspace programs are therefore linked
+against a static copy of the minimal C runtime, and CI checks that each bundled
+ELF executable is ET_EXEC without PT_INTERP or PT_DYNAMIC. This is an explicit
+safety boundary, not a claim that dynamic linking is complete.
