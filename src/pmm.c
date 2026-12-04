@@ -195,6 +195,37 @@ void* pmm_alloc_frame(void) {
     return 0;
 }
 
+/* Allocate a physically contiguous run for consumers such as the early heap,
+ * which require one linear region rather than unrelated individual frames. */
+void* pmm_alloc_contiguous(uint32_t frame_count) {
+    if (!frame_count || frame_count > pmm_max_frames)
+        return 0;
+
+    uint32_t flags = pmm_lock_irqsave();
+    uint32_t run_start = 0;
+    uint32_t run_length = 0;
+
+    for (uint32_t frame = 0; frame < pmm_max_frames; ++frame) {
+        if (!pmm_test(frame)) {
+            if (run_length == 0) run_start = frame;
+            if (++run_length == frame_count) {
+                for (uint32_t i = run_start; i < run_start + frame_count; ++i) {
+                    pmm_set(i);
+                    pmm_alloc_set(i);
+                }
+                pmm_used_frames += frame_count;
+                pmm_unlock_irqrestore(flags);
+                return (void*)(uintptr_t)(run_start * PMM_FRAME_SIZE);
+            }
+        } else {
+            run_length = 0;
+        }
+    }
+
+    pmm_unlock_irqrestore(flags);
+    return 0;
+}
+
 void pmm_free_frame(void* addr) {
     uintptr_t physical = (uintptr_t)addr;
     if ((physical & (PMM_FRAME_SIZE - 1u)) != 0 ||
