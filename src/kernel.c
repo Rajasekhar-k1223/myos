@@ -639,8 +639,12 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     {
         char det[64];
         com1_print("[BOOTDIAG] Preparing paging status text.\n");
-        uint32_t mapped_mb = pmm_get_max_frames() / 256u;
+        com1_print("[BOOTDIAG] Reading PMM frame limit.\n");
+        uint32_t max_frames = pmm_get_max_frames();
+        com1_print("[BOOTDIAG] PMM frame limit read.\n");
+        uint32_t mapped_mb = max_frames / 256u;
         if (mapped_mb > 3072u) mapped_mb = 3072u;
+        com1_print("[BOOTDIAG] Formatting paging status text.\n");
         snprintf(det, sizeof(det),
                  "Paging on - %u MB identity mapped + GOP FB @ 0x%08X (%ux%u)",
                  mapped_mb, fb_addr, fb_w, fb_h);
