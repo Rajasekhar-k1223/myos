@@ -135,6 +135,17 @@ jobs:
               exit 1
             }
 
+            grep -Fq "[BOOT] Userspace init process created." "${log}" || {
+              echo "Userspace init process was not created with ${cpu_count} CPU(s)."
+              cat "${log}" || true
+              exit 1
+            }
+            grep -Fq "[INIT] Starting ElseaOS userspace" "${log}" || {
+              echo "Ring 3 init process did not execute with ${cpu_count} CPU(s)."
+              cat "${log}" || true
+              exit 1
+            }
+
             if [ "$cpu_count" -gt 1 ]; then
               grep -Fq "[SMP] All application processors online." "${log}" || {
                 echo "Not all APs reported online with ${cpu_count} CPU(s)."
