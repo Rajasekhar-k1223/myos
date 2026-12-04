@@ -35,6 +35,7 @@ static inline void unlock_sched(void) {
 
 extern void context_switch(cpu_context_t* old_ctx, cpu_context_t* new_ctx);
 extern uint32_t* paging_get_current_dir();
+extern uint32_t* kernel_page_directory;
 extern void paging_switch_directory(uint32_t* dir);
 extern void tss_set_stack(uint32_t core_idx, uint32_t ss0, uint32_t esp0);
 void jump_usermode(void);
