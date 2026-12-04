@@ -144,26 +144,76 @@ int paging_user_range_readable(uint32_t address, uint32_t length) {
     return 1;
 }
 
-/* Validate output buffers only when every covered user page is writable.
- * Copy-on-write pages are intentionally rejected here until a dedicated
- * copy-to-user path can resolve COW without bypassing frame references. */
+/* Resolve one present user COW page before the kernel writes into it.
+ * This is used by syscall output-buffer validation as well as the hardware
+ * page-fault path, so both paths share exactly the same frame accounting. */
+static int paging_resolve_user_cow_page(uint32_t virt) {
+    uint32_t* dir = paging_get_current_dir();
+    if (!dir) return 0;
+
+    uint32_t pd_index = virt >> 22;
+    uint32_t pt_index = (virt >> 12) & 0x03FFu;
+    uint32_t pde = dir[pd_index];
+    if (!(pde & 1u) || !(pde & PTE_USER) || !(pde & PTE_WRITABLE))
+        return 0;
+
+    uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
+    uint32_t pte = pt[pt_index];
+    if (!(pte & 1u) || !(pte & PTE_USER)) return 0;
+    if (pte & PTE_WRITABLE) return 1;
+    if (!(pte & PTE_COW) || (pte & PTE_BORROWED)) return 0;
+
+    uint32_t phys = pte & ~0xFFFu;
+    uint32_t frame = phys >> 12;
+    if (frame >= PMM_MAX_FRAMES) return 0;
+
+    uint8_t refs = cow_ref_read(frame);
+    if (!refs) return 0;
+
+    if (refs > 1u) {
+        void* new_frame_ptr = pmm_alloc_frame();
+        if (!new_frame_ptr) return 0;
+        uint32_t new_phys = (uint32_t)(uintptr_t)new_frame_ptr;
+        memcpy(new_frame_ptr, (const void*)(uintptr_t)phys, PMM_FRAME_SIZE);
+        cow_dec(phys);
+
+        uint32_t new_frame = new_phys >> 12;
+        cow_ref_set(new_frame, 0);
+        pte = new_phys | ((pte & 0xFFFu) & ~PTE_COW) | PTE_WRITABLE;
+    } else {
+        /* The current mapping is the sole remaining owner; no copy needed. */
+        cow_ref_set(frame, 0);
+        pte = (pte & ~PTE_COW) | PTE_WRITABLE;
+    }
+
+    pt[pt_index] = pte;
+    uint32_t page_addr = virt & ~0xFFFu;
+    asm volatile("invlpg (%0)" :: "r"(page_addr) : "memory");
+    return 1;
+}
+
+/* Validate an entire output range. COW pages are made private first; invalid,
+ * supervisor, read-only and borrowed-COW mappings are rejected. The 64-bit
+ * end calculation prevents a range wrapping past 4 GiB from being accepted. */
 int paging_user_range_writable(uint32_t address, uint32_t length) {
     if (length == 0) return 1;
     uint64_t end = (uint64_t)address + length;
     if (end > 0x100000000ULL) return 0;
 
-    uint32_t* dir = paging_get_current_dir();
-    if (!dir) return 0;
     uint64_t page = (uint64_t)(address & ~0xFFFu);
     for (; page < end; page += PMM_FRAME_SIZE) {
-        uint32_t pd_index = (uint32_t)(page >> 22);
-        uint32_t pt_index = ((uint32_t)page >> 12) & 0x03FFu;
-        uint32_t pde = dir[pd_index];
+        uint32_t virt = (uint32_t)page;
+        uint32_t* dir = paging_get_current_dir();
+        if (!dir) return 0;
+        uint32_t pde = dir[virt >> 22];
         if (!(pde & 1u) || !(pde & PTE_USER) ||
             !(pde & PTE_WRITABLE)) return 0;
+
         uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
-        uint32_t pte = pt[pt_index];
-        if (!(pte & 1u) || !(pte & PTE_USER) || !(pte & PTE_WRITABLE))
+        uint32_t pte = pt[(virt >> 12) & 0x03FFu];
+        if (!(pte & 1u) || !(pte & PTE_USER)) return 0;
+        if (!(pte & PTE_WRITABLE) &&
+            !paging_resolve_user_cow_page(virt))
             return 0;
     }
     return 1;
@@ -552,31 +602,10 @@ void paging_page_fault_handler(uint32_t fault_addr, uint32_t error_code, struct 
         return;
     }
 
-    uint32_t phys = pte & ~0xFFFu;
-    uint32_t frame = phys >> 12;
-    if (frame >= PMM_MAX_FRAMES) { task_exit(); return; }
-
-    uint8_t refs = cow_ref_read(frame);
-    /* A COW marker without a live reference count indicates corrupted or
-     * stale mapping metadata. Do not turn it into a writable page. */
-    if (!refs) {
+    /* The shared resolver also services kernel-originated writes after
+     * syscall validation. A malformed COW mapping terminates the task safely. */
+    if (!paging_resolve_user_cow_page(fault_addr)) {
         task_exit();
         return;
     }
-    if (refs > 1u) {
-        uint32_t new_phys = (uint32_t)(uintptr_t)pmm_alloc_frame();
-        if (!new_phys) { task_exit(); return; }
-        memcpy((void*)(uintptr_t)new_phys, (void*)(uintptr_t)phys,
-               PMM_FRAME_SIZE);
-        cow_dec(phys);
-        uint32_t new_frame = new_phys >> 12;
-        cow_ref_set(new_frame, 0);
-        pt[pte_idx] = new_phys | ((pte & 0xFFFu) & ~PTE_COW) |
-                      PTE_WRITABLE;
-    } else {
-        /* This is now the only remaining mapping: make it private in place. */
-        cow_ref_set(frame, 0);
-        pt[pte_idx] = (pte & ~PTE_COW) | PTE_WRITABLE;
-    }
-    asm volatile("invlpg (%0)" :: "r"(fault_addr) : "memory");
 }
