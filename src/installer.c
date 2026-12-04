@@ -380,6 +380,7 @@ void installer_lvgl_init(void) {
     char* dyn_lang_options = (char*)kmalloc(256);
     extern char* strcpy(char*, const char*);
     extern char* strcat(char*, const char*);
+    if (!dyn_lang_options) { com1_print("[BOOTDIAG] Installer language options allocation failed.\n"); return; }
     strcpy(dyn_lang_options, "English (United States)\n");
     strcat(dyn_lang_options, "English (United Kingdom)\n");
     strcat(dyn_lang_options, "Spanish\n");
@@ -388,7 +389,6 @@ void installer_lvgl_init(void) {
     strcat(dyn_lang_options, "Japanese");
 
     extern void lv_dropdown_set_options(void*, const char*);
-    if (!dyn_lang_options) { com1_print("[BOOTDIAG] Installer language options allocation failed.\n"); return; }
     lv_dropdown_set_options(lang_dd, dyn_lang_options);
     com1_print("[BOOTDIAG] Installer language dropdown ready.\n");
     
@@ -423,13 +423,13 @@ void installer_lvgl_init(void) {
     g_kbd_dd = kbd_dd;
 
     char* dyn_kbd_options = (char*)kmalloc(256);
+    if (!dyn_kbd_options) { com1_print("[BOOTDIAG] Installer keyboard options allocation failed.\n"); return; }
     strcpy(dyn_kbd_options, "US English\n");
     strcat(dyn_kbd_options, "UK English\n");
     strcat(dyn_kbd_options, "Spanish (QWERTY)\n");
     strcat(dyn_kbd_options, "French (AZERTY)\n");
     strcat(dyn_kbd_options, "German (QWERTZ)");
 
-    if (!dyn_kbd_options) { com1_print("[BOOTDIAG] Installer keyboard options allocation failed.\n"); return; }
     lv_dropdown_set_options(kbd_dd, dyn_kbd_options);
     com1_print("[BOOTDIAG] Installer keyboard dropdown ready.\n");
 
