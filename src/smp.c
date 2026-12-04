@@ -39,26 +39,30 @@ void ap_main(void) {
     // 4. Init this core's Local APIC (enable, set spurious vector)
     apic_init();
 
-    // 5. Start APIC timer for scheduling
-    apic_timer_init();
-    
-    // 6. Register this AP with the scheduler (current_tasks[id] = -1 before sti)
+    // 5. Register this AP with the scheduler (current_tasks[id] = -1).
+    // Keep the local timer disabled until the AP is visible to shootdowns.
     tasking_init_ap();
 
-    // 7. Wait for BSP to finish setting up the task table before enabling interrupts
+    // 6. Wait for BSP to finish setting up the task table.
     while (!tasking_ready) {
         asm volatile("pause");
     }
 
-    // Increment the AP count
+    /* Enable interrupts before publishing this CPU as online. Once ap_count
+     * increases, another CPU may immediately send a TLB-shootdown IPI; this
+     * AP must already be able to receive and acknowledge it. The scheduler
+     * timer is still disabled, so it cannot run a user task before publish. */
+    asm volatile("sti" ::: "memory");
     __sync_fetch_and_add(&ap_count, 1);
-    
+
+    // Start scheduling only after the online count is safely published.
+    apic_timer_init();
+
     uint8_t id = apic_get_id();
     terminal_printf("[SMP] AP %d booted successfully!\n", id);
-    
-    // Enable interrupts — APIC timer will fire and call schedule()
+
     while (1) {
-        asm volatile("sti; hlt");
+        asm volatile("hlt");
     }
 }
 
