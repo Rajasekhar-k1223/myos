@@ -8,24 +8,58 @@
 // 1024 entries * 4 bytes = 4096 bytes (1 frame)
 uint32_t* kernel_page_directory;
 
-/* COW reference counts — indexed by physical frame number (phys >> 12) */
-static uint8_t cow_refs[1024 * 1024];
+/* Bit 9 is software-available in present PTEs and reserved by this kernel
+ * as the copy-on-write marker. Swap uses the same bit only in non-present PTEs. */
+#define PTE_COW 0x200u
+#define PTE_USER 0x004u
+#define PTE_WRITABLE 0x002u
+
+/* Number of live user PTE mappings participating in COW for each frame. */
+static uint8_t cow_refs[PMM_MAX_FRAMES];
+
+static inline uint8_t cow_ref_read(uint32_t frame) {
+    return __sync_val_compare_and_swap(&cow_refs[frame], 0, 0);
+}
+
+static void cow_ref_add_mapping(uint32_t frame) {
+    uint8_t old_value, new_value;
+    do {
+        old_value = cow_ref_read(frame);
+        if (old_value == 255u) return;
+        /* A page enters COW with two owners: parent and newly-created child. */
+        new_value = old_value ? (uint8_t)(old_value + 1u) : 2u;
+    } while (!__sync_bool_compare_and_swap(&cow_refs[frame],
+                                            old_value, new_value));
+}
+
+static void cow_ref_set(uint32_t frame, uint8_t value) {
+    __sync_lock_test_and_set(&cow_refs[frame], value);
+}
 
 void cow_inc(uint32_t phys_addr) {
     uint32_t frame = phys_addr >> 12;
-    if (frame < 1024 * 1024 && cow_refs[frame] < 255) cow_refs[frame]++;
-}
-void cow_dec(uint32_t phys_addr) {
-    uint32_t frame = phys_addr >> 12;
-    if (frame >= 1024 * 1024) return;
-    if (cow_refs[frame] == 0) return;
-    if (--cow_refs[frame] == 0) pmm_free_frame((void*)phys_addr);
-}
-int cow_count(uint32_t phys_addr) {
-    uint32_t frame = phys_addr >> 12;
-    return (frame < 1024 * 1024) ? (int)cow_refs[frame] : 0;
+    if (frame < PMM_MAX_FRAMES) cow_ref_add_mapping(frame);
 }
 
+void cow_dec(uint32_t phys_addr) {
+    uint32_t frame = phys_addr >> 12;
+    if (frame >= PMM_MAX_FRAMES) return;
+
+    uint8_t old_value;
+    do {
+        old_value = cow_ref_read(frame);
+        if (!old_value) return;
+    } while (!__sync_bool_compare_and_swap(&cow_refs[frame],
+                                            old_value,
+                                            (uint8_t)(old_value - 1u)));
+    if (old_value == 1u)
+        pmm_free_frame((void*)(uintptr_t)(frame * PMM_FRAME_SIZE));
+}
+
+int cow_count(uint32_t phys_addr) {
+    uint32_t frame = phys_addr >> 12;
+    return (frame < PMM_MAX_FRAMES) ? (int)cow_ref_read(frame) : 0;
+}
 
 uint32_t* paging_get_current_dir(void) {
     uint32_t cr0;
@@ -33,117 +67,164 @@ uint32_t* paging_get_current_dir(void) {
     if (!(cr0 & 0x80000000)) return kernel_page_directory;
     uint32_t cr3;
     asm volatile("mov %%cr3, %0" : "=r"(cr3));
-    return (uint32_t*)(cr3 & ~0xFFF);
+    return (uint32_t*)(uintptr_t)(cr3 & ~0xFFFu);
+}
+
+/* Internal checked mapper. A failed page-table allocation leaves the
+ * directory unchanged and never dereferences a null physical frame. */
+static int paging_map_page_in(uint32_t* dir, uint32_t virt,
+                              uint32_t phys, uint32_t flags) {
+    if (!dir || ((virt | phys) & 0xFFFu))
+        return 0;
+
+    uint32_t pdindex = virt >> 22;
+    uint32_t ptindex = (virt >> 12) & 0x03FFu;
+
+    if (!(dir[pdindex] & 1u)) {
+        uint32_t* pt = (uint32_t*)pmm_alloc_frame();
+        if (!pt) return 0;
+        memset(pt, 0, PMM_FRAME_SIZE);
+        dir[pdindex] = (uint32_t)(uintptr_t)pt |
+                       3u | ((flags & PTE_USER) ? PTE_USER : 0u);
+    } else if ((flags & PTE_USER) && !(dir[pdindex] & PTE_USER)) {
+        /* Do not expose a shared supervisor page table to user mode. */
+        uint32_t* old_pt = (uint32_t*)(uintptr_t)(dir[pdindex] & ~0xFFFu);
+        uint32_t* new_pt = (uint32_t*)pmm_alloc_frame();
+        if (!new_pt) return 0;
+        memcpy(new_pt, old_pt, PMM_FRAME_SIZE);
+        dir[pdindex] = (uint32_t)(uintptr_t)new_pt | 7u;
+    }
+
+    uint32_t* pt = (uint32_t*)(uintptr_t)(dir[pdindex] & ~0xFFFu);
+    pt[ptindex] = phys | (flags & 0xFFFu) | 1u;
+    return 1;
 }
 
 void paging_map_page(uint32_t virt, uint32_t phys, uint32_t flags) {
-    uint32_t pdindex = virt >> 22;
-    uint32_t ptindex = virt >> 12 & 0x03FF;
-    uint32_t* dir = paging_get_current_dir();
-
-    if (!(dir[pdindex] & 1)) {
-        // Page table not present, allocate one
-        uint32_t* pt = (uint32_t*)pmm_alloc_frame();
-        memset(pt, 0, 4096);
-        dir[pdindex] = (uint32_t)pt | 7; // Present, Read/Write, User
-    } else if ((flags & 4) && !(dir[pdindex] & 4)) {
-        /* User-mode mapping into a supervisor-only PDE.
-         * We must NOT modify the kernel's shared page table in-place.
-         * Instead, create a private copy of the kernel PT entries and use that. */
-        uint32_t* old_pt = (uint32_t*)(dir[pdindex] & ~0xFFF);
-        uint32_t* new_pt = (uint32_t*)pmm_alloc_frame();
-        memcpy(new_pt, old_pt, 4096);           /* copy kernel mappings */
-        dir[pdindex] = (uint32_t)new_pt | 7;   /* user-accessible, R/W */
-    }
-
-    uint32_t* pt = (uint32_t*)(dir[pdindex] & ~0xFFF);
-    pt[ptindex] = phys | (flags & 0xFFF) | 1; // Present
+    (void)paging_map_page_in(paging_get_current_dir(), virt, phys, flags);
 }
 
-void paging_init(void) {
-    kernel_page_directory = (uint32_t*)pmm_alloc_frame();
-    memset(kernel_page_directory, 0, 4096);
+int paging_init(void) {
+    kernel_page_directory = NULL;
+    uint32_t* new_dir = (uint32_t*)pmm_alloc_frame();
+    if (!new_dir) return 0;
+    memset(new_dir, 0, PMM_FRAME_SIZE);
+    kernel_page_directory = new_dir;
 
-    /* Identity-map all physical RAM so the kernel and initrd are always
-     * reachable regardless of how much RAM the system has.
-     * Cap at 0xC0000000 (3 GB) to leave the top GB for MMIO/APIC regions. */
-    extern uint32_t pmm_get_max_frames(void);
-    uint32_t top = pmm_get_max_frames() * 4096;
-    if (top == 0 || top > 0xC0000000) top = 0xC0000000;
-    for (uint32_t i = 0; i < top; i += 4096) {
-        paging_map_page(i, i, 3); /* Present + Read/Write + Supervisor */
+    /* Identity-map physical RAM below the 3 GiB MMIO split. Use 64-bit
+     * arithmetic so a 4 GiB memory map cannot wrap the byte count to zero. */
+    uint64_t top64 = (uint64_t)pmm_get_max_frames() * PMM_FRAME_SIZE;
+    if (top64 > 0xC0000000ULL) top64 = 0xC0000000ULL;
+    uint32_t top = (uint32_t)top64;
+    for (uint32_t addr = 0; addr < top; addr += PMM_FRAME_SIZE) {
+        if (!paging_map_page_in(kernel_page_directory, addr, addr, 3u))
+            return 0;
     }
 
-    // Identity map the VESA Framebuffer
+    /* Identity-map the complete framebuffer range without 32-bit addition
+     * overflow. The framebuffer may live in the upper MMIO portion. */
     extern uint32_t vesa_get_fb_addr(void);
     extern uint32_t vesa_get_fb_size(void);
-    uint32_t fb_addr = vesa_get_fb_addr() & ~0xFFF;
-    uint32_t fb_size = vesa_get_fb_size();
-    if (fb_addr != 0) {
-        for (uint32_t i = 0; i < fb_size + 4096; i += 4096) {
-            paging_map_page(fb_addr + i, fb_addr + i, 3); // Supervisor, R/W
+    uint32_t fb_base = vesa_get_fb_addr();
+    uint64_t fb_end = (uint64_t)fb_base + vesa_get_fb_size();
+    if (fb_base && fb_end > fb_base) {
+        if (fb_end > 0x100000000ULL) fb_end = 0x100000000ULL;
+        uint64_t page = (uint64_t)(fb_base & ~0xFFFu);
+        fb_end = (fb_end + 0xFFFu) & ~0xFFFULL;
+        if (fb_end > 0x100000000ULL) fb_end = 0x100000000ULL;
+        for (; page < fb_end; page += PMM_FRAME_SIZE) {
+            if (!paging_map_page_in(kernel_page_directory,
+                                    (uint32_t)page, (uint32_t)page, 3u))
+                return 0;
         }
     }
 
-    // Identity map the LAPIC MMIO region (0xFEE00000, 1 page)
-    // This must be done here so APs can call apic_get_id() after loading kernel CR3
-    paging_map_page(0xFEE00000, 0xFEE00000, 3);
-    
-    // Identity map the TPM MMIO region (0xFED40000)
-    paging_map_page(0xFED40000, 0xFED40000, 3);
-    paging_map_page(0xFED41000, 0xFED41000, 3);
+    /* LAPIC and TPM MMIO mappings required by AP startup and TPM access. */
+    if (!paging_map_page_in(kernel_page_directory, 0xFEE00000u,
+                            0xFEE00000u, 3u) ||
+        !paging_map_page_in(kernel_page_directory, 0xFED40000u,
+                            0xFED40000u, 3u) ||
+        !paging_map_page_in(kernel_page_directory, 0xFED41000u,
+                            0xFED41000u, 3u))
+        return 0;
 
-    // Assembly function to set CR3 and enable CR0 paging bit
-    asm volatile("mov %0, %%cr3" :: "r"(paging_get_current_dir()));
+    asm volatile("mov %0, %%cr3" ::
+                 "r"((uint32_t)(uintptr_t)kernel_page_directory) : "memory");
     uint32_t cr0;
     asm volatile("mov %%cr0, %0" : "=r"(cr0));
-    cr0 |= 0x80000000; // Enable paging!
-    asm volatile("mov %0, %%cr0" :: "r"(cr0));
+    cr0 |= 0x80010000u; /* Enable paging and supervisor write protection. */
+    asm volatile("mov %0, %%cr0" :: "r"(cr0) : "memory");
+    return 1;
 }
 
 uint32_t* paging_clone_directory(void) {
-    uint32_t* dir = (uint32_t*)pmm_alloc_frame();
-    memset(dir, 0, 4096);
-    
     uint32_t* active_dir = paging_get_current_dir();
+    if (!active_dir || !kernel_page_directory) return NULL;
 
-    for (int i = 0; i < 1024; i++) {
-        if (!(active_dir[i] & 1)) continue;  /* PDE not present — skip */
+    uint32_t* dir = (uint32_t*)pmm_alloc_frame();
+    if (!dir) return NULL;
+    memset(dir, 0, PMM_FRAME_SIZE);
 
-        /* A PDE belongs to the kernel (shared) if:
-         *   1. The kernel_page_directory has it with the SAME physical page table
-         *   2. AND it is NOT user-accessible (no user bit)
-         * If the user process promoted a kernel PDE to user-accessible (e.g.
-         * init.elf code in the 0–256 MB identity-map region), we treat it as
-         * a user PDE and COW-clone it so the child gets its own copy. */
-        int is_kernel_shared = (kernel_page_directory[i] & 1) &&
-                               !(active_dir[i] & 4) &&
-                               ((active_dir[i] & ~0xFFF) == (kernel_page_directory[i] & ~0xFFF));
+    /* Allocate all private page tables before changing any parent PTE. This
+     * makes allocation failure rollback straightforward and leaves the
+     * parent's address space untouched. */
+    for (uint32_t i = 0; i < 1024u; ++i) {
+        if (!(active_dir[i] & 1u)) continue;
 
+        int is_kernel_shared = (kernel_page_directory[i] & 1u) &&
+                               !(active_dir[i] & PTE_USER) &&
+                               ((active_dir[i] & ~0xFFFu) ==
+                                (kernel_page_directory[i] & ~0xFFFu));
         if (is_kernel_shared) {
-            dir[i] = kernel_page_directory[i]; // share kernel pages
-        } else {
-            // User page table — COW: share pages read-only
-            uint32_t* pt_child = (uint32_t*)pmm_alloc_frame();
-            memset(pt_child, 0, 4096);
-            dir[i] = (uint32_t)pt_child | (active_dir[i] & 0xFFF);
+            dir[i] = kernel_page_directory[i];
+            continue;
+        }
 
-            uint32_t* src_pt = (uint32_t*)(active_dir[i] & ~0xFFF);
-            for (int j = 0; j < 1024; j++) {
-                if (src_pt[j] & 1) {
-                    uint32_t pte  = src_pt[j];
-                    uint32_t phys = pte & ~0xFFF;
-                    src_pt[j]   = pte & ~2u;  // parent: read-only
-                    pt_child[j] = pte & ~2u;  // child:  read-only
-                    cow_inc(phys);
-                }
+        uint32_t* child_pt = (uint32_t*)pmm_alloc_frame();
+        if (!child_pt) {
+            for (uint32_t j = 0; j < i; ++j) {
+                if ((dir[j] & 1u) &&
+                    (!(kernel_page_directory[j] & 1u) ||
+                     ((dir[j] & ~0xFFFu) !=
+                      (kernel_page_directory[j] & ~0xFFFu))))
+                    pmm_free_frame((void*)(uintptr_t)(dir[j] & ~0xFFFu));
             }
-            // Flush TLB for parent (pages are now read-only)
-            asm volatile("mov %%cr3, %%eax; mov %%eax, %%cr3" ::: "eax", "memory");
+            pmm_free_frame(dir);
+            return NULL;
+        }
+        memset(child_pt, 0, PMM_FRAME_SIZE);
+        dir[i] = (uint32_t)(uintptr_t)child_pt | (active_dir[i] & 0xFFFu);
+    }
+
+    /* Clone private tables. Only writable user mappings become COW; existing
+     * read-only pages stay read-only and supervisor mappings stay untouched. */
+    for (uint32_t i = 0; i < 1024u; ++i) {
+        if (!(dir[i] & 1u)) continue;
+        if ((kernel_page_directory[i] & 1u) &&
+            !(active_dir[i] & PTE_USER) &&
+            ((active_dir[i] & ~0xFFFu) ==
+             (kernel_page_directory[i] & ~0xFFFu)))
+            continue;
+
+        uint32_t* src_pt = (uint32_t*)(uintptr_t)(active_dir[i] & ~0xFFFu);
+        uint32_t* dst_pt = (uint32_t*)(uintptr_t)(dir[i] & ~0xFFFu);
+        for (uint32_t j = 0; j < 1024u; ++j) {
+            uint32_t pte = src_pt[j];
+            if ((pte & 1u) && (pte & PTE_USER) &&
+                ((pte & PTE_WRITABLE) || (pte & PTE_COW))) {
+                uint32_t frame = (pte & ~0xFFFu) >> 12;
+                cow_ref_add_mapping(frame);
+                pte = (pte & ~PTE_WRITABLE) | PTE_COW;
+                src_pt[j] = pte;
+            }
+            dst_pt[j] = pte;
         }
     }
-    /* Shootdown TLB on all other SMP cores — they may have cached the
-     * now-read-only parent PTEs as writable, bypassing COW protection. */
+
+    /* Parent PTEs changed from writable to read-only: invalidate locally and
+     * on APs before the parent can resume. */
+    asm volatile("mov %%cr3, %%eax; mov %%eax, %%cr3"
+                 ::: "eax", "memory");
     apic_send_tlb_shootdown();
     return dir;
 }
@@ -224,22 +305,33 @@ void paging_page_fault_handler(uint32_t fault_addr, uint32_t error_code, struct 
         task_exit(); return; 
     }
 
-    uint32_t phys = pte & ~0xFFF;
-    uint32_t frame = phys >> 12;
-    if (frame >= 1024u * 1024u) { task_exit(); return; }
-
-    if (cow_refs[frame] > 1) {
-        uint32_t new_phys = (uint32_t)pmm_alloc_frame();
-        if (!new_phys) { task_exit(); return; }
-        uint32_t new_frame = new_phys >> 12;
-        if (new_frame >= 1024u * 1024u) { task_exit(); return; }
-        memcpy((void*)new_phys, (void*)phys, 4096);
-        cow_dec(phys);
-        pt[pte_idx] = new_phys | (pte & 0xFFF) | 2;
-        cow_refs[new_frame] = 1;
-        asm volatile("invlpg (%0)" :: "r"(fault_addr) : "memory");
-    } else {
-        pt[pte_idx] = pte | 2;
-        asm volatile("invlpg (%0)" :: "r"(fault_addr) : "memory");
+    /* A write to a present read-only page is only recoverable when the
+     * PTE carries our explicit COW marker. Never make arbitrary read-only
+     * code/data pages writable just because they faulted on a write. */
+    if (!(error_code & 1u) || !(pte & PTE_COW)) {
+        task_exit();
+        return;
     }
+
+    uint32_t phys = pte & ~0xFFFu;
+    uint32_t frame = phys >> 12;
+    if (frame >= PMM_MAX_FRAMES) { task_exit(); return; }
+
+    uint8_t refs = cow_ref_read(frame);
+    if (refs > 1u) {
+        uint32_t new_phys = (uint32_t)(uintptr_t)pmm_alloc_frame();
+        if (!new_phys) { task_exit(); return; }
+        memcpy((void*)(uintptr_t)new_phys, (void*)(uintptr_t)phys,
+               PMM_FRAME_SIZE);
+        cow_dec(phys);
+        uint32_t new_frame = new_phys >> 12;
+        cow_ref_set(new_frame, 0);
+        pt[pte_idx] = new_phys | ((pte & 0xFFFu) & ~PTE_COW) |
+                      PTE_WRITABLE;
+    } else {
+        /* This is now the only remaining mapping: make it private in place. */
+        cow_ref_set(frame, 0);
+        pt[pte_idx] = (pte & ~PTE_COW) | PTE_WRITABLE;
+    }
+    asm volatile("invlpg (%0)" :: "r"(fault_addr) : "memory");
 }
