@@ -8,6 +8,11 @@
 #include "apic.h"
 #include "acpi.h"
 
+/* Keep the C context layout synchronized with context_switch.S offsets. */
+_Static_assert(sizeof(cpu_context_t) == 40u, "cpu_context_t assembly size mismatch");
+_Static_assert(offsetof(cpu_context_t, esp) == 12u, "cpu_context_t ESP offset mismatch");
+_Static_assert(offsetof(cpu_context_t, eflags) == 36u, "cpu_context_t EFLAGS offset mismatch");
+
 /* ── Globals ─────────────────────────────────────────────────────────────── */
 task_t tasks[MAX_TASKS]; /* non-static: shell ps command reads it directly */
 static int     current_tasks[256];
