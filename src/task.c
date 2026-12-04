@@ -426,8 +426,10 @@ int task_waitpid(int pid) {
         return 0;
     }
 
+    /* Keep CPU ownership until schedule() switches away. If the child
+     * exits in this small window, it may mark us READY, but another CPU still
+     * cannot run this task while cpu remains assigned here. */
     tasks[current].state = TASK_WAITING;
-    tasks[current].cpu = -1;
     tasks[current].wait_pid = (uint32_t)pid;
     unlock_sched();
 
@@ -513,9 +515,13 @@ void schedule(void) {
     int core_id = apic_get_id();
     int old = current_tasks[core_id];
 
-    /* Mark current as ready (unless it's sleeping or dead) */
-    if (old != -1 && tasks[old].state == TASK_RUNNING) {
-        tasks[old].state = TASK_READY;
+    /* Release this CPU's ownership only while holding the scheduler
+     * lock. Blocking calls may have been woken before reaching schedule();
+     * clearing cpu here prevents another core from running the same task
+     * while it is still executing on this core. */
+    if (old != -1) {
+        if (tasks[old].state == TASK_RUNNING)
+            tasks[old].state = TASK_READY;
         tasks[old].cpu = -1;
     }
 
