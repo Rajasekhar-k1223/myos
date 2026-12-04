@@ -100,6 +100,16 @@ static int paging_map_page_in(uint32_t* dir, uint32_t virt,
     return 1;
 }
 
+int paging_is_user_page_mapped(uint32_t virt) {
+    uint32_t* dir = paging_get_current_dir();
+    if (!dir) return 0;
+    uint32_t pde = dir[virt >> 22];
+    if (!(pde & 1u)) return 0;
+    uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
+    uint32_t pte = pt[(virt >> 12) & 0x03FFu];
+    return (pte & 0x005u) == 0x005u;
+}
+
 int paging_try_map_page(uint32_t virt, uint32_t phys, uint32_t flags) {
     return paging_map_page_in(paging_get_current_dir(), virt, phys, flags);
 }
