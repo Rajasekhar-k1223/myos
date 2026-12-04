@@ -25,7 +25,13 @@ static void cow_ref_add_mapping(uint32_t frame) {
     uint8_t old_value, new_value;
     do {
         old_value = cow_ref_read(frame);
-        if (old_value == 255u) return;
+        if (old_value == 255u) {
+            /* Saturating silently would under-count live mappings and could
+             * free a frame while a process still references it. Fail-stop. */
+            extern void com1_print(const char*);
+            com1_print("[PAGING] FATAL: COW mapping reference limit exceeded.\\n");
+            for (;;) asm volatile("cli; hlt");
+        }
         /* A page enters COW with two owners: parent and newly-created child. */
         new_value = old_value ? (uint8_t)(old_value + 1u) : 2u;
     } while (!__sync_bool_compare_and_swap(&cow_refs[frame],
