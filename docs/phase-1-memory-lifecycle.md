@@ -34,6 +34,13 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - Empty private user page tables are released when their final mapping is removed.
 - `sbrk` uses signed 64-bit range validation, rolls back partial growth on allocation failure, and releases whole pages when the break shrinks.
 
+## User syscall buffer validation
+
+- The kernel validates every covered user page before reading a user buffer; range-end calculations use 64-bit arithmetic to reject wraparound.
+- Bounded user strings are copied into kernel-owned buffers before filesystem, ELF, or terminal routines consume them.
+- Output buffers are accepted only when every covered page is present, user-accessible, and writable. Copy-on-write output pages are rejected for now rather than written through shared physical frames; a dedicated COW-aware copy-to-user path remains pending.
+- This validation is applied to the hardened file, console, pipe, IPC, socket, event, framebuffer-info, and process-launch syscall paths. Remaining syscall interfaces still require a complete audit.
+
 ## ELF load and exec rollback
 
 - A failed ELF load switches back to the previous CR3 before destroying the partially built directory.
