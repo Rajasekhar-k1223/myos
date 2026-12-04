@@ -466,6 +466,7 @@ void schedule(void) {
     // If we're already running the chosen task, do nothing
     if (next == old) {
         unlock_sched();
+        reap_zombie_tasks();
         return;
     }
 
@@ -475,6 +476,7 @@ void schedule(void) {
             tasks[old].state = TASK_RUNNING;
             tasks[old].cpu = core_id;
             unlock_sched();
+            reap_zombie_tasks();
             return; /* no switch needed */
         }
         
@@ -490,6 +492,7 @@ void schedule(void) {
             // No idle task found? This is a fatal error or we are booting.
             if (old == -1) {
                 unlock_sched();
+                reap_zombie_tasks();
                 return; // Nothing to run yet. Return to ap_main's idle loop.
             }
             unlock_sched();
