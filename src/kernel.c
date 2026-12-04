@@ -4,6 +4,7 @@
 #include "kernel.h"
 #include "string.h"
 #include "gdt.h"
+#include "acpi.h"
 #include "idt.h"
 #include "keyboard.h"
 #include "pit.h"
