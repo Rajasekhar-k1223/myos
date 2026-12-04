@@ -23,6 +23,83 @@ static int elf_map_zero_page(uint32_t virt) {
 }
 
 
+#define ELF_ET_EXEC 2u
+#define ELF_PT_TLS  7u
+#define ELF_PF_X    1u
+#define ELF_USER_LIMIT 0xB0000000u
+#define ELF_STACK_BASE 0xAFFFE000u
+
+/* Validate all file-backed ranges and virtual address arithmetic before the
+ * loader dereferences a program header or allocates user mappings. This loader
+ * currently supports fixed-address i386 ET_EXEC images, not PIE/ET_DYN. */
+static int elf_validate_image(const uint8_t* data, size_t size,
+                              const Elf32_Ehdr** out_header,
+                              const Elf32_Phdr** out_phdrs) {
+    if (!data || size < sizeof(Elf32_Ehdr)) return 0;
+
+    const Elf32_Ehdr* h = (const Elf32_Ehdr*)data;
+    if (h->e_ident_mag != ELF_MAGIC ||
+        h->e_ident_class != 1u ||       /* ELFCLASS32 */
+        h->e_ident_data != 1u ||        /* little-endian */
+        h->e_ident_version != 1u ||
+        h->e_type != ELF_ET_EXEC ||
+        h->e_machine != 3u ||           /* EM_386 */
+        h->e_version != 1u ||
+        h->e_ehsize != sizeof(Elf32_Ehdr) ||
+        h->e_phentsize != sizeof(Elf32_Phdr) ||
+        h->e_phnum == 0)
+        return 0;
+
+    uint64_t ph_end = (uint64_t)h->e_phoff +
+                      (uint64_t)h->e_phnum * h->e_phentsize;
+    if (h->e_phoff < sizeof(Elf32_Ehdr) || ph_end > size)
+        return 0;
+
+    const Elf32_Phdr* ph = (const Elf32_Phdr*)(data + h->e_phoff);
+    int has_load = 0;
+    int entry_executable = 0;
+
+    for (uint32_t i = 0; i < h->e_phnum; ++i) {
+        const Elf32_Phdr* p = &ph[i];
+
+        if (p->p_type == PT_LOAD || p->p_type == ELF_PT_TLS) {
+            uint64_t file_end = (uint64_t)p->p_offset + p->p_filesz;
+            uint64_t mem_end = (uint64_t)p->p_vaddr + p->p_memsz;
+            if (p->p_filesz > p->p_memsz || file_end > size ||
+                mem_end > ELF_USER_LIMIT || mem_end > 0xFFFFFFFFULL)
+                return 0;
+
+            if (p->p_type == PT_LOAD && p->p_memsz) {
+                /* Keep the fixed user stack and loader-reserved top region
+                 * clear of executable segments. */
+                if (p->p_vaddr < 0x1000u ||
+                    (p->p_vaddr < ELF_USER_LIMIT &&
+                     mem_end > ELF_STACK_BASE))
+                    return 0;
+                if (p->p_align > 1u &&
+                    ((p->p_align & (p->p_align - 1u)) != 0u ||
+                     ((p->p_vaddr - p->p_offset) & (p->p_align - 1u)) != 0u))
+                    return 0;
+                has_load = 1;
+                if ((p->p_flags & ELF_PF_X) &&
+                    h->e_entry >= p->p_vaddr &&
+                    (uint64_t)h->e_entry < mem_end)
+                    entry_executable = 1;
+            }
+        } else if (p->p_type == PT_DYNAMIC) {
+            uint64_t dyn_end = (uint64_t)p->p_offset + p->p_filesz;
+            if (dyn_end > size || (p->p_filesz % sizeof(Elf32_Dyn)) != 0u)
+                return 0;
+        }
+    }
+
+    if (!has_load || !entry_executable) return 0;
+    if (out_header) *out_header = h;
+    if (out_phdrs) *out_phdrs = ph;
+    return 1;
+}
+
+
 // ─── Dynamic Linking Helpers ───────────────────────────────────────────────────
 static void load_shared_library(const char* libname, uint32_t load_base) {
     size_t sz;
@@ -208,17 +285,14 @@ int elf_load_and_run(const char* filename, const char* args_str) {
         return -1;
     }
     
-    Elf32_Ehdr* header = (Elf32_Ehdr*)elf_data;
-    
-    if (header->e_ident_mag != ELF_MAGIC) {
-        terminal_printf("  [ELF] Invalid magic signature.\n");
+    const Elf32_Ehdr* validated_header = 0;
+    const Elf32_Phdr* validated_phdrs = 0;
+    if (!elf_validate_image(elf_data, file_size,
+                            &validated_header, &validated_phdrs)) {
+        terminal_printf("  [ELF] Invalid or unsupported ELF32 executable.\n");
         return -1;
     }
-    
-    if (header->e_machine != 3) { // EM_386
-        terminal_printf("  [ELF] Unsupported architecture (not x86).\n");
-        return -1;
-    }
+    const Elf32_Ehdr* header = validated_header;
 
     extern uint32_t* paging_get_current_dir();
     extern uint32_t* paging_clone_directory(void);
@@ -232,7 +306,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     }
     paging_switch_directory(new_dir);
     
-    Elf32_Phdr* phdrs = (Elf32_Phdr*)(elf_data + header->e_phoff);
+    const Elf32_Phdr* phdrs = validated_phdrs;
     
     for (int i = 0; i < header->e_phnum; i++) {
         if (phdrs[i].p_type == PT_LOAD) {
@@ -259,7 +333,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
                 }
                 memcpy((void*)vaddr, elf_data + offset, filesz);
             }
-        } else if (phdrs[i].p_type == 7) { /* PT_TLS */
+        } else if (phdrs[i].p_type == ELF_PT_TLS) { /* PT_TLS */
             uint32_t tls_size  = phdrs[i].p_memsz;
             uint32_t tls_fsz   = phdrs[i].p_filesz;
             uint32_t tls_off   = phdrs[i].p_offset;
@@ -349,8 +423,11 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
     const uint8_t* elf_data = (const uint8_t*)tar_get_file(filename, &file_size);
     if (!elf_data) return -1;
     
-    Elf32_Ehdr* header = (Elf32_Ehdr*)elf_data;
-    if (header->e_ident_mag != ELF_MAGIC || header->e_machine != 3) return -1;
+    const Elf32_Ehdr* header = 0;
+    const Elf32_Phdr* validated_phdrs = 0;
+    if (!elf_validate_image(elf_data, file_size,
+                            &header, &validated_phdrs))
+        return -1;
 
     extern uint32_t* paging_get_current_dir();
     extern uint32_t* paging_clone_directory(void);
@@ -361,7 +438,7 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
     if (!new_dir) return -1;
     paging_switch_directory(new_dir);
     
-    Elf32_Phdr* phdrs = (Elf32_Phdr*)(elf_data + header->e_phoff);
+    const Elf32_Phdr* phdrs = validated_phdrs;
     for (int i = 0; i < header->e_phnum; i++) {
         if (phdrs[i].p_type == PT_LOAD) {
             uint32_t vaddr = phdrs[i].p_vaddr;
