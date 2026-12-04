@@ -217,5 +217,7 @@ splash:
 	python3 make_bmp_splash.py $(INPUT_VIDEO) $(FPS) $(RES)
 
 clean:
-	rm -f src/*.o elsea.bin elsea.iso
+	rm -f src/*.o src/libc/*.o elsea.bin elsea.iso hello.elf
+	rm -f initrd/hello.elf initrd/libc.so initrd/c4.elf initrd/test_pipe.elf
+	rm -f initrd/bin/*.elf
 	rm -rf isodir
