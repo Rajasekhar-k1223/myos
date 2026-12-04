@@ -60,11 +60,13 @@ static int elf_validate_image(const uint8_t* data, size_t size,
     const Elf32_Phdr* ph = (const Elf32_Phdr*)(data + h->e_phoff);
     int has_load = 0;
     int entry_executable = 0;
+    int tls_seen = 0;
 
     for (uint32_t i = 0; i < h->e_phnum; ++i) {
         const Elf32_Phdr* p = &ph[i];
 
         if (p->p_type == PT_LOAD || p->p_type == ELF_PT_TLS) {
+            if (p->p_type == ELF_PT_TLS && ++tls_seen > 1) return 0;
             uint64_t file_end = (uint64_t)p->p_offset + p->p_filesz;
             uint64_t mem_end = (uint64_t)p->p_vaddr + p->p_memsz;
             if (p->p_filesz > p->p_memsz || file_end > size ||
@@ -131,6 +133,35 @@ static int elf_apply_segment_permissions(const Elf32_Phdr* phdrs,
             if (!paging_set_user_page_writable(page, writable))
                 return 0;
         }
+    }
+    return 1;
+}
+
+#define ELF_TLS_BASE 0xD0000000u
+#define ELF_TLS_LIMIT 0xD1000000u
+
+static int elf_load_tls(const Elf32_Phdr* phdrs, uint32_t count,
+                        const uint8_t* data, size_t file_size,
+                        uint32_t* out_tls_base) {
+    if (!out_tls_base) return 0;
+    *out_tls_base = 0;
+    for (uint32_t i = 0; i < count; ++i) {
+        const Elf32_Phdr* p = &phdrs[i];
+        if (p->p_type != ELF_PT_TLS) continue;
+        if (p->p_memsz > ELF_TLS_LIMIT - ELF_TLS_BASE ||
+            p->p_filesz > p->p_memsz ||
+            (uint64_t)p->p_offset + p->p_filesz > file_size)
+            return 0;
+
+        uint64_t end = (uint64_t)ELF_TLS_BASE + p->p_memsz;
+        uint32_t map_end = (uint32_t)((end + 0xFFFu) & ~0xFFFULL);
+        for (uint32_t page = ELF_TLS_BASE; page < map_end; page += 4096u) {
+            if (!elf_map_zero_page(page)) return 0;
+        }
+        if (p->p_filesz)
+            memcpy((void*)(uintptr_t)ELF_TLS_BASE, data + p->p_offset,
+                   p->p_filesz);
+        *out_tls_base = ELF_TLS_BASE;
     }
     return 1;
 }
@@ -424,26 +455,17 @@ int elf_load_and_run(const char* filename, const char* args_str) {
                 }
                 memcpy((void*)vaddr, elf_data + offset, filesz);
             }
-        } else if (phdrs[i].p_type == ELF_PT_TLS) { /* PT_TLS */
-            uint32_t tls_size  = phdrs[i].p_memsz;
-            uint32_t tls_fsz   = phdrs[i].p_filesz;
-            uint32_t tls_off   = phdrs[i].p_offset;
-            uint32_t tls_vaddr = 0xD0000000;
-            for (uint32_t pg = 0; pg < tls_size; pg += 4096) {
-                if (!elf_map_zero_page(tls_vaddr + pg)) {
-                    paging_switch_directory(old_dir);
-                    paging_destroy_directory(new_dir);
-                    return -1;
-                }
-            }
-            if (tls_fsz > 0 && tls_off + tls_fsz <= file_size && tls_fsz <= tls_size)
-                memcpy((void*)tls_vaddr, elf_data + tls_off, tls_fsz);
-            extern task_t* task_current(void);
-            task_t* cur = task_current();
-            if (cur) cur->tls_base = tls_vaddr;
         }
     }
-    
+
+    uint32_t tls_base = 0;
+    if (!elf_load_tls(phdrs, header->e_phnum, elf_data, file_size,
+                      &tls_base)) {
+        paging_switch_directory(old_dir);
+        paging_destroy_directory(new_dir);
+        return -1;
+    }
+
     // Allocate User Stack (8KB at 0xB0000000)
     uint32_t user_stack_top = 0xB0000000;
     for (uint32_t p = user_stack_top - 8192; p < user_stack_top; p += 4096) {
@@ -476,8 +498,12 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     // Switch back to kernel directory so we don't crash before schedule
     paging_switch_directory(old_dir);
 
-    extern int task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory);
-    int pid = task_create_user(filename, header->e_entry, user_stack_top, new_dir);
+    extern int task_create_user_with_tls(const char* name, uint32_t entry,
+                                         uint32_t user_stack_top,
+                                         uint32_t* page_directory,
+                                         uint32_t tls_base);
+    int pid = task_create_user_with_tls(filename, header->e_entry,
+                                        user_stack_top, new_dir, tls_base);
     if (pid < 0) {
         paging_destroy_directory(new_dir);
         terminal_printf("  [ELF] Unable to create user task.\n");
@@ -530,6 +556,14 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
         }
     }
 
+    uint32_t tls_base = 0;
+    if (!elf_load_tls(phdrs, header->e_phnum, elf_data, file_size,
+                      &tls_base)) {
+        paging_switch_directory(old_dir);
+        paging_destroy_directory(new_dir);
+        return -1;
+    }
+
     uint32_t user_stack_top = 0xB0000000;
     for (uint32_t p = user_stack_top - 8192; p < user_stack_top; p += 4096) {
         if (!elf_map_zero_page(p)) {
@@ -562,6 +596,7 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
         return -1;
     }
     cur->page_directory = new_dir;
+    cur->tls_base = tls_base;
     paging_switch_directory(new_dir);
     if (old_dir != new_dir && old_dir != kernel_page_directory)
         paging_destroy_directory(old_dir);
