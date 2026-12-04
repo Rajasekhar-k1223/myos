@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - main
-      - phase-1/kernel-stability
   workflow_dispatch:
 
 permissions:
@@ -64,6 +63,7 @@ jobs:
             exit 1
           fi
 
+          grep -Fq "Frame allocation/free and contiguous-run self-test passed" qemu-serial.log
           grep -Fq "Paging on -" qemu-serial.log
           grep -Fq "Kernel heap initialized" qemu-serial.log
           echo "QEMU reached paging and kernel-heap initialization."
