@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       run_qemu_tests:
-        description: 'Run QEMU boot tests (enable after development is complete)'
+        description: 'Run QEMU boot tests on manual dispatch'
         required: false
         type: boolean
         default: false
@@ -79,7 +79,7 @@ jobs:
           grub-file --is-x86-multiboot2 elsea.bin
 
       - name: QEMU 1/2/4-core boot smoke tests
-        if: github.event_name == 'workflow_dispatch' && inputs.run_qemu_tests
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/phase-1/kernel-stability') || (github.event_name == 'workflow_dispatch' && inputs.run_qemu_tests)
         run: |
           set -e
           : > qemu-serial.log
