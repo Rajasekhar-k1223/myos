@@ -17,7 +17,11 @@ static int     task_count_n = 0;
 static uint32_t scheduler_lock = 0;
 static uint32_t scheduler_irq_flags[256];
 #define COMPLETED_PID_HISTORY 256
-static uint32_t completed_pids[COMPLETED_PID_HISTORY];
+typedef struct {
+    uint32_t pid;
+    uint32_t parent_pid;
+} completed_child_t;
+static completed_child_t completed_pids[COMPLETED_PID_HISTORY];
 static uint32_t completed_pid_cursor;
 
 static inline void lock_sched(void) {
@@ -153,8 +157,10 @@ void tasking_init(void) {
     tasks[0].page_directory = paging_get_current_dir();
     tasks[0].kernel_stack = (uint32_t)(tasks[0].stack + TASK_STACK_SIZE);
     task_count_n = 1;
-    for (int i = 0; i < COMPLETED_PID_HISTORY; ++i)
-        completed_pids[i] = 0xFFFFFFFFu;
+    for (int i = 0; i < COMPLETED_PID_HISTORY; ++i) {
+        completed_pids[i].pid = 0xFFFFFFFFu;
+        completed_pids[i].parent_pid = 0xFFFFFFFFu;
+    }
     completed_pid_cursor = 0;
     
     current_tasks[bsp_apic_id]  = 0;
@@ -297,6 +303,7 @@ int task_create_user(const char* name, uint32_t entry,
 extern void clone_context(cpu_context_t* ctx);
 
 int task_fork(struct registers* regs) {
+    if (!regs) return -1;
     /* Keep this CPU on the parent while cloning, but do not hold the global
      * scheduler lock across the cross-CPU TLB shootdown. Other CPUs must remain
      * able to take vector 0x3E and acknowledge the invalidation. */
@@ -375,31 +382,40 @@ int task_fork(struct registers* regs) {
 }
 
 int task_waitpid(int pid) {
-    lock_sched();
+    if (pid < 0) return -1;
 
-    /* Reaping releases the task slot, so retain a bounded completion history
-     * to support waitpid calls made after the child has already been reaped. */
+    lock_sched();
+    int current = current_tasks[apic_get_id()];
+    if (current < 0 || current >= MAX_TASKS) {
+        unlock_sched();
+        return -1;
+    }
+    uint32_t caller_pid = tasks[current].id;
+
+    /* A process may wait only for its own child. Retain the parent PID in the
+     * bounded completion history so reaped children remain waitable without
+     * allowing unrelated processes to claim another parent's completion. */
     for (int i = 0; i < COMPLETED_PID_HISTORY; ++i) {
-        if (completed_pids[i] == (uint32_t)pid) {
+        if (completed_pids[i].pid == (uint32_t)pid &&
+            completed_pids[i].parent_pid == caller_pid) {
             unlock_sched();
             return 0;
         }
     }
 
-    /* Check and transition atomically so the child cannot exit between the
-     * existence check and putting the current task to sleep. */
     int found = 0;
     int already_exited = 0;
-    for (int i = 0; i < MAX_TASKS; i++) {
-        if (tasks[i].id == (uint32_t)pid && tasks[i].state != TASK_DEAD) {
+    for (int i = 0; i < MAX_TASKS; ++i) {
+        if (tasks[i].id == (uint32_t)pid &&
+            tasks[i].parent_id == caller_pid &&
+            tasks[i].state != TASK_DEAD) {
             found = 1;
             already_exited = (tasks[i].state == TASK_ZOMBIE ||
                               tasks[i].state == TASK_REAPING);
             break;
         }
     }
-    int current = current_tasks[apic_get_id()];
-    if (!found || current < 0 || current >= MAX_TASKS) {
+    if (!found) {
         unlock_sched();
         return -1;
     }
@@ -412,9 +428,8 @@ int task_waitpid(int pid) {
     tasks[current].cpu = -1;
     tasks[current].wait_pid = (uint32_t)pid;
     unlock_sched();
-    
+
     schedule();
-    
     return 0;
 }
 
@@ -428,7 +443,10 @@ void task_exit(void) {
         for (;;) __asm__ volatile("cli; hlt");
     }
     uint32_t my_id = tasks[current].id;
-    completed_pids[completed_pid_cursor++ % COMPLETED_PID_HISTORY] = my_id;
+    completed_child_t* completed =
+        &completed_pids[completed_pid_cursor++ % COMPLETED_PID_HISTORY];
+    completed->pid = my_id;
+    completed->parent_pid = tasks[current].parent_id;
     /* Keep the slot unavailable until a different task is running and the
      * old address space/stack can be safely reclaimed. */
     tasks[current].state = TASK_ZOMBIE;
@@ -450,8 +468,12 @@ void task_exit(void) {
 
 /* Sleep for approximately ms milliseconds (rounded to 10 ms ticks). */
 void task_sleep(uint32_t ms) {
-    uint32_t ticks = (ms * 100) / 1000; /* convert ms to 100 Hz ticks */
-    if (!ticks) ticks = 1;
+    /* Use 64-bit arithmetic so a large millisecond value cannot wrap into a
+     * short sleep. Clamp to the largest representable scheduler interval. */
+    uint64_t ticks64 = ((uint64_t)ms * 100u) / 1000u;
+    if (!ticks64) ticks64 = 1;
+    if (ticks64 > 0xFFFFFFFFu) ticks64 = 0xFFFFFFFFu;
+    uint32_t ticks = (uint32_t)ticks64;
     lock_sched();
     int current = current_tasks[apic_get_id()];
     if (current >= 0 && current < MAX_TASKS) {
