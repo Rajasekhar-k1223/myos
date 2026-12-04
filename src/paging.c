@@ -116,6 +116,28 @@ int paging_is_user_page_mapped(uint32_t virt) {
     return (pte & 0x005u) == 0x005u;
 }
 
+/* Validate an entire user range before the kernel reads from it. Use 64-bit
+ * end arithmetic so a range wrapping past 4 GiB cannot pass validation. */
+int paging_user_range_readable(uint32_t address, uint32_t length) {
+    if (length == 0) return 1;
+    uint64_t end = (uint64_t)address + length;
+    if (end > 0x100000000ULL) return 0;
+
+    uint32_t* dir = paging_get_current_dir();
+    if (!dir) return 0;
+    uint64_t page = (uint64_t)(address & ~0xFFFu);
+    for (; page < end; page += PMM_FRAME_SIZE) {
+        uint32_t pd_index = (uint32_t)(page >> 22);
+        uint32_t pt_index = ((uint32_t)page >> 12) & 0x03FFu;
+        uint32_t pde = dir[pd_index];
+        if (!(pde & 1u) || !(pde & PTE_USER)) return 0;
+        uint32_t* pt = (uint32_t*)(uintptr_t)(pde & ~0xFFFu);
+        uint32_t pte = pt[pt_index];
+        if (!(pte & 1u) || !(pte & PTE_USER)) return 0;
+    }
+    return 1;
+}
+
 /* Apply final write permission to a present user mapping after the ELF
  * loader has finished copying file contents. A remaining COW mapping stays
  * COW when the segment is writable; it must never bypass reference tracking. */
