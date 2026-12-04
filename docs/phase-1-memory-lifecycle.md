@@ -51,3 +51,16 @@ QEMU boot/SMP runtime tests remain intentionally deferred until the development 
 - Initial argv construction is bounded by the mapped 8 KiB user stack.
 - Executables and exec replacements use a clean address space that shares supervisor kernel mappings but does not inherit old user pages.
 - PT_LOAD write permissions are applied after the loader and dynamic-link relocation writes complete. COW mappings are never made writable by bypassing their reference accounting.
+
+## ELF dynamic-linking support boundary
+
+The current ELF loader accepts validated 32-bit little-endian i386 fixed-address
+`ET_EXEC` images. It deliberately rejects images containing `PT_DYNAMIC`.
+The previous experimental resolver did not validate dynamic virtual addresses,
+symbol-table bounds, string-table offsets, relocation table bounds, or
+relocation targets against mapped load segments. Continuing to execute that
+path would permit malformed binaries to read or write outside their validated
+image. Static executables remain supported; dynamic shared-library loading is
+deferred until a complete bounded ELF dynamic-metadata and relocation
+implementation is available. This is an explicit safety boundary, not a claim
+that dynamic linking is complete.
