@@ -22,6 +22,8 @@ void*    pmm_alloc_frame(void);
 void*    pmm_alloc_contiguous(uint32_t frame_count);
 void     pmm_free_frame(void* addr);
 
+/* Returns nonzero when frame allocation/free invariants pass. */
+int      pmm_self_test(void);
 uint32_t pmm_get_used_frames(void);
 uint32_t pmm_get_max_frames(void);
 
