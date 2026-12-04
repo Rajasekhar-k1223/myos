@@ -11,6 +11,18 @@
 #include "tar.h"
 #include "pipe.h"
 
+/* Initialize COM1 explicitly before any boot diagnostics use it. Some
+ * emulators and firmware leave the UART line-control state unconfigured. */
+void com1_init(void) {
+    outb(0x3F9, 0x00); /* Disable UART interrupts. */
+    outb(0x3FB, 0x80); /* Enable divisor latch. */
+    outb(0x3F8, 0x03); /* 38400 baud with a 115200 Hz base clock. */
+    outb(0x3F9, 0x00);
+    outb(0x3FB, 0x03); /* 8 data bits, no parity, one stop bit. */
+    outb(0x3FA, 0xC7); /* Enable and clear FIFO. */
+    outb(0x3FC, 0x0B); /* DTR, RTS, and OUT2. */
+}
+
 // Write characters to COM1 serial port for debugging
 void com1_write(const char* buf, uint32_t len) {
     for (uint32_t i = 0; i < len; i++) {
