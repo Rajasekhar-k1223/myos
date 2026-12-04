@@ -4,6 +4,8 @@
 
 #define PMM_BITMAP_WORDS (PMM_MAX_FRAMES / 32u)
 #define PMM_PHYS_LIMIT   0x100000000ULL
+/* paging_init() currently identity maps RAM only below the 3 GiB MMIO split. */
+#define PMM_ALLOC_LIMIT_FRAMES (0xC0000000u / PMM_FRAME_SIZE)
 
 static uint32_t pmm_bitmap[PMM_BITMAP_WORDS];
 /* Tracks frames returned by pmm_alloc_frame(), so reserved frames cannot be
@@ -182,7 +184,10 @@ void pmm_mark_used(uint32_t start, uint32_t size) {
 
 void* pmm_alloc_frame(void) {
     uint32_t flags = pmm_lock_irqsave();
-    for (uint32_t frame = 0; frame < pmm_max_frames; ++frame) {
+    uint32_t alloc_limit = pmm_max_frames;
+    if (alloc_limit > PMM_ALLOC_LIMIT_FRAMES)
+        alloc_limit = PMM_ALLOC_LIMIT_FRAMES;
+    for (uint32_t frame = 0; frame < alloc_limit; ++frame) {
         if (!pmm_test(frame)) {
             pmm_set(frame);
             pmm_alloc_set(frame);
@@ -198,14 +203,17 @@ void* pmm_alloc_frame(void) {
 /* Allocate a physically contiguous run for consumers such as the early heap,
  * which require one linear region rather than unrelated individual frames. */
 void* pmm_alloc_contiguous(uint32_t frame_count) {
-    if (!frame_count || frame_count > pmm_max_frames)
+    uint32_t alloc_limit = pmm_max_frames;
+    if (alloc_limit > PMM_ALLOC_LIMIT_FRAMES)
+        alloc_limit = PMM_ALLOC_LIMIT_FRAMES;
+    if (!frame_count || frame_count > alloc_limit)
         return 0;
 
     uint32_t flags = pmm_lock_irqsave();
     uint32_t run_start = 0;
     uint32_t run_length = 0;
 
-    for (uint32_t frame = 0; frame < pmm_max_frames; ++frame) {
+    for (uint32_t frame = 0; frame < alloc_limit; ++frame) {
         if (!pmm_test(frame)) {
             if (run_length == 0) run_start = frame;
             if (++run_length == frame_count) {
