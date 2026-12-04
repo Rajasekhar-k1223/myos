@@ -20,17 +20,28 @@ typedef struct header {
 static header_t* head = NULL;
 #define HEAP_INIT_SIZE (32 * 1024 * 1024)
 
-void kheap_init(void) {
-    void* heap_start = pmm_alloc_frame();
-    for (int i = 1; i < HEAP_INIT_SIZE / 4096; i++)
-        pmm_alloc_frame();
+int kheap_init(void) {
+    head = NULL;
+
+    /* The allocator's block list assumes one contiguous virtual range.
+     * Reserve a genuinely contiguous physical run; never silently discard
+     * individual frame addresses and pretend they form a linear heap. */
+    uint32_t heap_bytes = HEAP_INIT_SIZE;
+    void* heap_start = NULL;
+    while (heap_bytes >= (1024u * 1024u)) {
+        heap_start = pmm_alloc_contiguous(heap_bytes / PMM_FRAME_SIZE);
+        if (heap_start) break;
+        heap_bytes /= 2u;
+    }
+    if (!heap_start) return 0;
 
     head            = (header_t*)heap_start;
-    head->size      = HEAP_INIT_SIZE - sizeof(header_t);
+    head->size      = heap_bytes - sizeof(header_t);
     head->prev      = NULL;
     head->next      = NULL;
     head->is_free   = 1;
     head->magic     = MAGIC_ALIVE;
+    return 1;
 }
 
 void* kmalloc(size_t size) {
