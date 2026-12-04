@@ -286,13 +286,6 @@ int pmm_self_test(void) {
         return 0;
     }
 
-    if ((uintptr_t)run + PMM_FRAME_SIZE !=
-        (uintptr_t)run + PMM_FRAME_SIZE) {
-        pmm_free_frame(run);
-        pmm_free_frame((void*)((uintptr_t)run + PMM_FRAME_SIZE));
-        return 0;
-    }
-
     pmm_free_frame(run);
     pmm_free_frame((void*)((uintptr_t)run + PMM_FRAME_SIZE));
     return pmm_get_used_frames() == baseline;
