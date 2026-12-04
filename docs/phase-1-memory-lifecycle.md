@@ -19,6 +19,7 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - Kernel page tables shared by pointer with the kernel directory are not freed.
 - Every user mapping shared by a directory clone is reference-counted, including read-only mappings.
 - Writable mappings shared by fork are marked copy-on-write; read-only mappings remain read-only.
+- COW reference-count saturation is fail-stop rather than silently under-counting owners, which could otherwise release a frame still in use.
 - A mapping with a positive shared-frame reference count releases one reference. A private user mapping without a shared reference releases its frame directly.
 - Teardown rejects the kernel directory and the currently loaded CR3.
 - Fork performs its cross-CPU shootdown outside the scheduler lock, so another CPU can service the IPI instead of spinning with interrupts disabled.
