@@ -627,12 +627,15 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         boot_ok("PMM", det);
     }
 
+    extern void com1_print(const char*);
+    com1_print("[BOOTDIAG] Calling paging_init.\n");
     if (!paging_init()) {
-        extern void com1_print(const char*);
         com1_print("\n[FATAL] Paging initialization failed: out of physical memory.\n");
         for (;;) __asm__ volatile("cli; hlt");
     } /* also maps GOP/VBE framebuffer region */
+    com1_print("[BOOTDIAG] paging_init returned successfully.\n");
     paging_register_tlb_handler(); /* IPI vector 0x3E for SMP TLB shootdown */
+    com1_print("[BOOTDIAG] TLB shootdown handler registered.\n");
     {
         char det[64];
         uint32_t mapped_mb = pmm_get_max_frames() / 256u;
@@ -643,10 +646,14 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         boot_ok("PGN", det);
     }
 
-    if (kheap_init())
+    com1_print("[BOOTDIAG] Calling kheap_init.\n");
+    if (kheap_init()) {
+        com1_print("[BOOTDIAG] kheap_init succeeded.\n");
         boot_ok("HEP", "Kernel heap initialized (contiguous backing)");
-    else
+    } else {
+        com1_print("[BOOTDIAG] kheap_init returned failure.\n");
         boot_ok("HEP", "Kernel heap unavailable - physical memory exhausted");
+    }
 
     /* ── Real-Time Clock ── */
     boot_section("Real-Time Clock");
