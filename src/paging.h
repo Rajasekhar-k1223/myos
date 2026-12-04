@@ -1,6 +1,9 @@
 #ifndef PAGING_H
 #define PAGING_H
 
+/* Mark user mappings that refer to device/MMIO memory not owned by PMM. */
+#define PAGING_PAGE_BORROWED 0x400u
+
 #include <stdint.h>
 
 int paging_init(void);
