@@ -20,7 +20,8 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - Every user mapping shared by a directory clone is reference-counted, including read-only mappings.
 - Writable mappings shared by fork are marked copy-on-write; read-only mappings remain read-only.
 - COW reference-count saturation is fail-stop rather than silently under-counting owners, which could otherwise release a frame still in use.
-- A mapping with a positive shared-frame reference count releases one reference. A private user mapping without a shared reference releases its frame directly.
+- A mapping with a positive shared-frame reference count releases one reference. A private PMM-owned user mapping without a shared reference releases its frame directly.
+- User mappings marked borrowed (framebuffer/MMIO/DMA) are copied verbatim across fork and are never reference-counted or returned to PMM during unmap/reap. Clone preflights all owned user frames before changing parent PTEs.
 - Teardown rejects the kernel directory and the currently loaded CR3.
 - Fork performs its cross-CPU shootdown outside the scheduler lock, so another CPU can service the IPI instead of spinning with interrupts disabled.
 - TLB shootdown waits for bounded ICR delivery and acknowledgements from every other online CPU. A timeout is fail-stop: fork does not continue with potentially stale writable translations.
@@ -38,7 +39,7 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 
 - The kernel validates every covered user page before reading a user buffer; range-end calculations use 64-bit arithmetic to reject wraparound.
 - Bounded user strings are copied into kernel-owned buffers before filesystem, ELF, or terminal routines consume them.
-- Output buffers are accepted only when every covered page is present, user-accessible, and writable. Copy-on-write output pages are rejected for now rather than written through shared physical frames; a dedicated COW-aware copy-to-user path remains pending.
+- Output buffers are accepted only when every covered page is present, user-accessible, and writable at both PDE and PTE levels. Copy-on-write output pages are rejected for now rather than written through shared physical frames; a dedicated COW-aware copy-to-user path remains pending.
 - This validation is applied to the hardened file, console, pipe, IPC, socket, event, framebuffer-info, and process-launch syscall paths. Remaining syscall interfaces still require a complete audit.
 
 ## ELF load and exec rollback
