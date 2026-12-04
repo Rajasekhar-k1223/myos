@@ -283,7 +283,10 @@ int task_fork(struct registers* regs) {
 }
 
 int task_waitpid(int pid) {
-    // Check if the child exists and is not dead
+    lock_sched();
+
+    /* Check and transition atomically so the child cannot exit between the
+     * existence check and putting the current task to sleep. */
     int found = 0;
     for (int i = 0; i < MAX_TASKS; i++) {
         if (tasks[i].id == (uint32_t)pid && tasks[i].state != TASK_DEAD) {
@@ -291,11 +294,14 @@ int task_waitpid(int pid) {
             break;
         }
     }
-    if (!found) return -1; // No such task or already dead
+    int current = current_tasks[apic_get_id()];
+    if (!found || current < 0 || current >= MAX_TASKS) {
+        unlock_sched();
+        return -1;
+    }
 
-    lock_sched();
-    tasks[current_tasks[apic_get_id()]].state = TASK_SLEEPING;
-    tasks[current_tasks[apic_get_id()]].wait_pid = pid;
+    tasks[current].state = TASK_SLEEPING;
+    tasks[current].wait_pid = (uint32_t)pid;
     unlock_sched();
     
     schedule();
@@ -307,9 +313,14 @@ int task_waitpid(int pid) {
 void task_exit(void) {
     lock_sched();
     uint8_t core_id = apic_get_id();
-    uint32_t my_id = tasks[current_tasks[core_id]].id;
-    tasks[current_tasks[core_id]].state = TASK_DEAD;
-    task_count_n--;
+    int current = current_tasks[core_id];
+    if (current < 0 || current >= MAX_TASKS) {
+        unlock_sched();
+        for (;;) __asm__ volatile("cli; hlt");
+    }
+    uint32_t my_id = tasks[current].id;
+    tasks[current].state = TASK_DEAD;
+    if (task_count_n) task_count_n--;
     
     // Wake up anyone waiting for us
     for (int i = 0; i < MAX_TASKS; i++) {
@@ -329,8 +340,11 @@ void task_sleep(uint32_t ms) {
     uint32_t ticks = (ms * 100) / 1000; /* convert ms to 100 Hz ticks */
     if (!ticks) ticks = 1;
     lock_sched();
-    tasks[current_tasks[apic_get_id()]].state       = TASK_SLEEPING;
-    tasks[current_tasks[apic_get_id()]].sleep_ticks = ticks;
+    int current = current_tasks[apic_get_id()];
+    if (current >= 0 && current < MAX_TASKS) {
+        tasks[current].state = TASK_SLEEPING;
+        tasks[current].sleep_ticks = ticks;
+    }
     unlock_sched();
     schedule();
 }
