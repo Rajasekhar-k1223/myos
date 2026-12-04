@@ -224,7 +224,7 @@ int elf_load_and_run(const char* filename, const char* args_str) {
     uint32_t* old_dir = paging_get_current_dir();
     uint32_t* new_dir = paging_clone_directory();
     if (!new_dir) {
-        terminal_printf("  [ELF] Unable to allocate a page directory.\\n");
+        terminal_printf("  [ELF] Unable to allocate a page directory.\n");
         return -1;
     }
     paging_switch_directory(new_dir);
@@ -360,8 +360,10 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
             uint32_t start_page = vaddr & ~0xFFF;
             uint32_t end_page = (vaddr + memsz + 0xFFF) & ~0xFFF;
             for (uint32_t page = start_page; page < end_page; page += 4096) {
-                if (!elf_map_zero_page(page))
-                    return;
+                if (!elf_map_zero_page(page)) {
+                    paging_switch_directory(old_dir);
+                    return -1;
+                }
             }
             if (filesz > 0 && offset + filesz <= file_size && filesz <= memsz)
                 memcpy((void*)vaddr, elf_data + offset, filesz);
