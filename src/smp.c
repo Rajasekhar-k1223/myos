@@ -25,7 +25,7 @@ void ap_main(void) {
     asm volatile("mov %0, %%cr3" : : "r"((uint32_t)kernel_page_directory));
     uint32_t cr0;
     asm volatile("mov %%cr0, %0" : "=r"(cr0));
-    cr0 |= 0x80000000;
+    cr0 |= 0x80010000; /* paging + supervisor write protection */
     asm volatile("mov %0, %%cr0" : : "r"(cr0));
 
     // 2. Load kernel GDT + TSS for this AP (apic_get_id() now safe, LAPIC is mapped)
