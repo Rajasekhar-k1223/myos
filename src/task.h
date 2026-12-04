@@ -63,6 +63,7 @@ void     tasking_init_ap(void);
 void     task_create_idle(uint8_t core_id);
 int      task_create(const char* name, void (*entry)(void));
 int      task_create_user(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory);
+int      task_create_user_with_tls(const char* name, uint32_t entry, uint32_t user_stack_top, uint32_t* page_directory, uint32_t tls_base);
 int      task_fork(struct registers* regs);
 void     task_exit(void);
 void     task_sleep(uint32_t ms);
