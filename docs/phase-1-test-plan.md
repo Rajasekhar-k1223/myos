@@ -7,7 +7,7 @@ This plan is for the development branch `phase-1/kernel-stability`. It separates
 - Keep all work on `phase-1/kernel-stability`; do not merge to `main` without explicit approval.
 - QEMU boot and SMP smoke tests run automatically on pushes to `phase-1/kernel-stability`; a manual dispatch can also enable them.
 - Bundled user applications are linked statically because the kernel currently rejects `PT_DYNAMIC`.
-- The current writable user-buffer validator rejects COW pages. A COW-aware copy-to-user path is still required.
+- Syscall output-buffer validation now resolves COW pages through the same reference-counted helper used by the page-fault path; fork/write and cross-CPU COW stress tests remain required.
 
 ## Stage A — verify the build artifact
 
@@ -60,7 +60,7 @@ Run these only after the basic boot passes. Record PASS/FAIL and attach serial o
 | ELF | Spawn a valid static ELF32 and malformed ELF files | Valid static image starts; malformed/unsupported image is rejected cleanly |
 | exec | Replace a process image, including a deliberately invalid image | Successful exec replaces address space; failed exec preserves old image |
 | mmap/sbrk | Allocate, grow, shrink, exhaust memory | No overlap or wraparound; partial allocation is rolled back |
-| Syscalls | Pass invalid, unmapped, supervisor, read-only and COW buffers | Kernel rejects unsafe buffers without crashing |
+| Syscalls | Pass invalid, unmapped, supervisor, read-only and COW buffers | Invalid/read-only buffers are rejected; valid COW output buffers are privately resolved without modifying another process's page |
 | SMP | Repeat scheduler, fork and COW tests with 2 and 4 CPUs | No AP startup hang, shootdown timeout or scheduler race |
 | GUI | Keyboard, mouse, compositor and terminal | Input and window rendering remain responsive |
 
