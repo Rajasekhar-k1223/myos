@@ -637,20 +637,12 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
     paging_register_tlb_handler(); /* IPI vector 0x3E for SMP TLB shootdown */
     com1_print("[BOOTDIAG] TLB shootdown handler registered.\n");
     {
-        char det[64];
-        com1_print("[BOOTDIAG] Preparing paging status text.\n");
-        com1_print("[BOOTDIAG] Reading PMM frame limit.\n");
-        uint32_t max_frames = pmm_get_max_frames();
-        com1_print("[BOOTDIAG] PMM frame limit read.\n");
-        uint32_t mapped_mb = max_frames / 256u;
-        if (mapped_mb > 3072u) mapped_mb = 3072u;
-        com1_print("[BOOTDIAG] Formatting paging status text.\n");
-        snprintf(det, sizeof(det),
-                 "Paging on - %u MB identity mapped + GOP FB @ 0x%08X (%ux%u)",
-                 mapped_mb, fb_addr, fb_w, fb_h);
-        com1_print("[BOOTDIAG] Paging status text prepared.\n");
+        /* Keep early boot status reporting independent of formatted I/O.
+         * The formatter's width/zero-padding path currently stalls under
+         * QEMU after paging is enabled; the paging summary does not need
+         * runtime numeric detail to establish successful initialization. */
         com1_print("[BOOTDIAG] Reporting paging status.\n");
-        boot_ok("PGN", det);
+        boot_ok("PGN", "Paging enabled; RAM identity map and framebuffer mapped");
         com1_print("[BOOTDIAG] Paging status reported.\n");
     }
 
