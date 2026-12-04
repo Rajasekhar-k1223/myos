@@ -675,7 +675,10 @@ static void syscall_handler(struct registers* regs) {
             uint64_t map_bytes = ((uint64_t)fb_size + offset + 0xFFFu) &
                                  ~0xFFFULL;
             uint64_t map_end = (uint64_t)cur_mmap->mmap_next + map_bytes;
-            if (map_end > 0x50000000ULL || map_end <= cur_mmap->mmap_next) {
+            uint64_t phys_end = (uint64_t)phys_base + map_bytes;
+            if (cur_mmap->mmap_next < 0x40000000u ||
+                map_end > 0x50000000ULL || map_end <= cur_mmap->mmap_next ||
+                phys_end > 0x100000000ULL) {
                 regs->eax = 0;
                 break;
             }
