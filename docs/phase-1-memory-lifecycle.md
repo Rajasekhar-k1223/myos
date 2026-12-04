@@ -34,6 +34,7 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - A waiter relinquishes CPU ownership before scheduling.
 - Child exit wakes only tasks in `TASK_WAITING` for that PID.
 - Calling waitpid after the child has already entered zombie/reaping state returns immediately.
+- Newly created kernel and user tasks record the creating task as their parent; fork records the forking task as the child's parent.
 - `waitpid` accepts only a direct child of the calling task; the bounded completion history retains both PID and parent PID so a reaped child remains waitable without exposing another parent's completion.
 
 ## Validation status
