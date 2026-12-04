@@ -258,7 +258,11 @@ uint32_t* paging_clone_directory(void) {
      * on APs before the parent can resume. */
     asm volatile("mov %%cr3, %%eax; mov %%eax, %%cr3"
                  ::: "eax", "memory");
-    apic_send_tlb_shootdown();
+    if (!apic_send_tlb_shootdown()) {
+        extern void com1_print(const char*);
+        com1_print("[PAGING] FATAL: TLB shootdown acknowledgement timed out. Halting.\n");
+        for (;;) asm volatile("cli; hlt");
+    }
     return dir;
 }
 
@@ -301,6 +305,7 @@ int paging_destroy_directory(uint32_t* dir) {
 static void tlb_shootdown_handler(struct registers* r) {
     (void)r;
     asm volatile("mov %%cr3, %%eax; mov %%eax, %%cr3" ::: "eax", "memory");
+    apic_tlb_shootdown_ack();
     apic_eoi();
 }
 
