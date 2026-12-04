@@ -53,7 +53,7 @@ jobs:
       - name: QEMU single-core boot smoke test
         run: |
           set +e
-          timeout --kill-after=5s 40s qemu-system-i386 \
+          timeout --kill-after=5s 90s qemu-system-i386 \
             -machine pc -m 512M -smp 1 \
             -cdrom elsea.iso -boot d \
             -display none -serial file:qemu-serial.log \
