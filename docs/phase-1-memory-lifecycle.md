@@ -8,6 +8,8 @@ This note records the invariants implemented on `phase-1/kernel-stability`.
 - The scheduler changes the per-CPU current-task index and CR3 while holding the scheduler lock.
 - A reaper selects a zombie only when its CPU field is `-1` and no entry in `current_tasks[]` refers to it.
 - The reaper marks the slot `TASK_REAPING`, releases the scheduler lock, releases the private address space, then marks the slot `TASK_DEAD`.
+- A task retains its CPU assignment until assembly has switched ESP to the incoming task's stack. The context-switch routine then clears the outgoing task's CPU field before restoring incoming EFLAGS; this prevents another core or the reaper from observing a task as inactive while its old stack is still in use.
+- The scheduler releases its lock with local interrupts still disabled during the handoff. The context-switch routine restores the incoming task's saved EFLAGS only after installing the incoming stack.
 - Kernel threads share the kernel page directory; that directory is never destroyed by task reaping.
 - Task stacks are embedded in their task control blocks, so a slot is not reusable until the old context has stopped executing.
 
