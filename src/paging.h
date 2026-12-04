@@ -13,6 +13,7 @@ struct registers;
 void paging_page_fault_handler(uint32_t fault_addr, uint32_t error_code, struct registers* regs);
 void paging_register_tlb_handler(void);
 uint32_t* paging_clone_directory(void);
+uint32_t* paging_create_user_directory(void);
 int paging_destroy_directory(uint32_t* dir);
 
 void cow_inc(uint32_t phys_addr);
