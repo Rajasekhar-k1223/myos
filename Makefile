@@ -119,42 +119,45 @@ hello.elf: hello.c
 	$(CC) -m32 -ffreestanding -fno-pie -fno-pic -nostdlib -Wl,-Ttext=0x08048000 hello.c -o hello.elf
 	cp hello.elf initrd/hello.elf
 
-initrd/libc.so: src/libc/libc.c
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fPIC -shared src/libc/libc.c -o initrd/libc.so
+# Build the minimal userspace C library as a static object. The kernel ELF
+# loader intentionally rejects PT_DYNAMIC until bounded relocation support is
+# implemented, so bundled programs must not depend on a runtime libc.so.
+src/libc/libc_user.o: src/libc/libc.c
+	$(CC) -m32 -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -c $< -o $@
 
-initrd/c4.elf: src/compiler/c4.c initrd/libc.so
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/compiler/c4.c initrd/libc.so -o initrd/c4.elf
+initrd/c4.elf: src/compiler/c4.c src/libc/libc_user.o src/libc/crt0.o
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/compiler/c4.c src/libc/libc_user.o -o $@
 
-initrd/test_pipe.elf: src/test_pipe.c initrd/libc.so
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/test_pipe.c initrd/libc.so -o initrd/test_pipe.elf
+initrd/test_pipe.elf: src/test_pipe.c src/libc/libc_user.o src/libc/crt0.o
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/test_pipe.c src/libc/libc_user.o -o $@
 
-initrd/bin/ls.elf: src/coreutils/ls.c initrd/libc.so src/libc/crt0.o
+initrd/bin/ls.elf: src/coreutils/ls.c src/libc/libc_user.o src/libc/crt0.o
 	mkdir -p initrd/bin
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/ls.c initrd/libc.so -o initrd/bin/ls.elf
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/ls.c src/libc/libc_user.o -o $@
 
-initrd/bin/cat.elf: src/coreutils/cat.c initrd/libc.so src/libc/crt0.o
+initrd/bin/cat.elf: src/coreutils/cat.c src/libc/libc_user.o src/libc/crt0.o
 	mkdir -p initrd/bin
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/cat.c initrd/libc.so -o initrd/bin/cat.elf
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/cat.c src/libc/libc_user.o -o $@
 
-initrd/bin/echo.elf: src/coreutils/echo.c initrd/libc.so src/libc/crt0.o
+initrd/bin/echo.elf: src/coreutils/echo.c src/libc/libc_user.o src/libc/crt0.o
 	mkdir -p initrd/bin
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/echo.c initrd/libc.so -o initrd/bin/echo.elf
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/echo.c src/libc/libc_user.o -o $@
 
-initrd/bin/init.elf: src/coreutils/init.c initrd/libc.so src/libc/crt0.o
+initrd/bin/init.elf: src/coreutils/init.c src/libc/libc_user.o src/libc/crt0.o
 	mkdir -p initrd/bin
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/init.c initrd/libc.so -o initrd/bin/init.elf
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/init.c src/libc/libc_user.o -o $@
 
-initrd/bin/compositor.elf: src/coreutils/compositor.c initrd/libc.so src/libc/crt0.o
+initrd/bin/compositor.elf: src/coreutils/compositor.c src/libc/libc_user.o src/libc/crt0.o
 	mkdir -p initrd/bin
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/compositor.c initrd/libc.so -o initrd/bin/compositor.elf
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/compositor.c src/libc/libc_user.o -o $@
 
-initrd/bin/terminal.elf: src/coreutils/terminal.c initrd/libc.so src/libc/crt0.o
+initrd/bin/terminal.elf: src/coreutils/terminal.c src/libc/libc_user.o src/libc/crt0.o
 	mkdir -p initrd/bin
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/terminal.c initrd/libc.so -o initrd/bin/terminal.elf
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o src/coreutils/terminal.c src/libc/libc_user.o -o $@
 
-initrd/bin/audio.elf: src/coreutils/audio.c initrd/libc.so
+initrd/bin/audio.elf: src/coreutils/audio.c src/libc/crt0.o
 	mkdir -p initrd/bin
-	gcc -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o $< initrd/libc.so -o $@
+	$(CC) -m32 -nostdlib -fno-builtin -fno-stack-protector -fno-pie -no-pie -T src/linker_user.ld src/libc/crt0.o $< -o $@
 
 elsea.iso: elsea.bin disk.img hello.elf initrd/c4.elf initrd/test_pipe.elf initrd/bin/ls.elf initrd/bin/cat.elf initrd/bin/echo.elf initrd/bin/init.elf initrd/bin/compositor.elf initrd/bin/terminal.elf initrd/bin/audio.elf
 	mkdir -p isodir/boot/grub
@@ -163,6 +166,7 @@ elsea.iso: elsea.bin disk.img hello.elf initrd/c4.elf initrd/test_pipe.elf initr
 	cd initrd && tar -cvf ../isodir/boot/initrd.tar \
 	    --exclude='bsplash_*.bin' \
 	    --exclude='gif_splash.bin' \
+	    --exclude='libc.so' \
 	    .
 	grub-mkrescue -o elsea.iso isodir \
 	    --modules="normal part_gpt part_msdos fat iso9660 multiboot2 search" 2>&1
