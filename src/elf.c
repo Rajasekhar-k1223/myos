@@ -226,182 +226,6 @@ static int elf_build_initial_stack(uint32_t stack_top, const char* filename,
 }
 
 
-// ─── Dynamic Linking Helpers ───────────────────────────────────────────────────
-static void load_shared_library(const char* libname, uint32_t load_base) {
-    size_t sz;
-    const uint8_t* lib_data = (const uint8_t*)tar_get_file(libname, &sz);
-    if (!lib_data) return;
-    Elf32_Ehdr* hdr = (Elf32_Ehdr*)lib_data;
-    if (hdr->e_ident_mag != ELF_MAGIC) return;
-    Elf32_Phdr* phdrs = (Elf32_Phdr*)(lib_data + hdr->e_phoff);
-    for (int i=0; i<hdr->e_phnum; i++) {
-        if (phdrs[i].p_type == PT_LOAD) {
-            uint32_t vaddr = phdrs[i].p_vaddr + load_base;
-            uint32_t memsz = phdrs[i].p_memsz;
-            uint32_t filesz = phdrs[i].p_filesz;
-            uint32_t offset = phdrs[i].p_offset;
-            uint32_t start_page = vaddr & ~0xFFF;
-            uint32_t end_page = (vaddr + memsz + 0xFFF) & ~0xFFF;
-            for (uint32_t page = start_page; page < end_page; page += 4096) {
-                if (!elf_map_zero_page(page))
-                    return;
-            }
-            if (filesz > 0 && offset + filesz <= sz && filesz <= memsz)
-                memcpy((void*)vaddr, lib_data + offset, filesz);
-        }
-    }
-
-    /* Apply relocations to the library's own PLT GOT entries.
-     * Since this is a shared object loaded at load_base (not 0),
-     * all PLT stub addresses stored in .got.plt need +load_base. */
-    Elf32_Dyn* dyn = 0;
-    for (int i=0; i<hdr->e_phnum; i++) {
-        if (phdrs[i].p_type == PT_DYNAMIC) {
-            dyn = (Elf32_Dyn*)(lib_data + phdrs[i].p_offset);
-            break;
-        }
-    }
-    if (!dyn) return;
-
-    uint32_t jmprel_off = 0, pltrelsz = 0;
-    uint32_t pltgot_va = 0;
-    for (Elf32_Dyn* d = dyn; d->d_tag != DT_NULL; d++) {
-        if (d->d_tag == DT_JMPREL)   jmprel_off = d->d_un.d_ptr;  /* file-relative VA */
-        if (d->d_tag == DT_PLTRELSZ) pltrelsz   = d->d_un.d_val;
-        if (d->d_tag == DT_PLTGOT)   pltgot_va  = d->d_un.d_ptr;  /* file-relative VA */
-    }
-
-    /* Patch .got.plt: GOT[0] = .dynamic VA+base, GOT[1]=0, GOT[2]=0,
-     * GOT[3..] = initial PLT stub addresses (file-relative) + load_base */
-    if (pltgot_va) {
-        uint32_t* got = (uint32_t*)(load_base + pltgot_va);
-        got[0] = load_base + got[0]; /* .dynamic VA */
-        got[1] = 0;                   /* link_map (unused) */
-        got[2] = 0;                   /* dl_resolve (unused) */
-        /* Patch each PLT entry's initial GOT stub pointer */
-        int count = (int)(pltrelsz / 8); /* each Elf32_Rel = 8 bytes */
-        for (int i = 0; i < count; i++) {
-            got[3 + i] = load_base + got[3 + i]; /* relocate stub addr */
-        }
-    }
-
-    /* Now resolve the library's own PLT entries against itself (self-contained). */
-    if (!jmprel_off || !pltrelsz) return;
-    Elf32_Rel* rels = (Elf32_Rel*)(lib_data + jmprel_off);
-    int count = (int)(pltrelsz / sizeof(Elf32_Rel));
-
-    /* Build symtab/strtab pointers from the dynamic section */
-    uint32_t symtab_off = 0, strtab_off = 0;
-    for (Elf32_Dyn* d = dyn; d->d_tag != DT_NULL; d++) {
-        if (d->d_tag == DT_SYMTAB) symtab_off = d->d_un.d_ptr;
-        if (d->d_tag == DT_STRTAB) strtab_off = d->d_un.d_ptr;
-    }
-    if (!symtab_off || !strtab_off) return;
-
-    Elf32_Sym* symtab = (Elf32_Sym*)(lib_data + symtab_off);
-    const char* strtab = (const char*)(lib_data + strtab_off);
-
-    for (int i = 0; i < count; i++) {
-        uint32_t sym_idx = ELF32_R_SYM(rels[i].r_info);
-        uint32_t sym_val = symtab[sym_idx].st_value;
-        if (sym_val) {
-            /* Symbol is defined within the library — patch to load_base + sym_val */
-            uint32_t* target = (uint32_t*)(load_base + rels[i].r_offset);
-            *target = load_base + sym_val;
-            (void)strtab; /* strtab available for debugging if needed */
-        }
-    }
-}
-
-static uint32_t find_sym_in_lib(const char* libname, const char* sym_name, uint32_t load_base) {
-    size_t sz;
-    const uint8_t* lib_data = (const uint8_t*)tar_get_file(libname, &sz);
-    if (!lib_data) return 0;
-    Elf32_Ehdr* hdr = (Elf32_Ehdr*)lib_data;
-    Elf32_Phdr* phdrs = (Elf32_Phdr*)(lib_data + hdr->e_phoff);
-    Elf32_Dyn* dyn = 0;
-    for (int i=0; i<hdr->e_phnum; i++) {
-        if (phdrs[i].p_type == PT_DYNAMIC) {
-            dyn = (Elf32_Dyn*)(lib_data + phdrs[i].p_offset);
-            break;
-        }
-    }
-    if (!dyn) return 0;
-    Elf32_Sym* symtab = 0;
-    const char* strtab = 0;
-    for (; dyn->d_tag != DT_NULL; dyn++) {
-        if (dyn->d_tag == DT_SYMTAB) symtab = (Elf32_Sym*)(lib_data + dyn->d_un.d_ptr);
-        if (dyn->d_tag == DT_STRTAB) strtab = (const char*)(lib_data + dyn->d_un.d_ptr);
-    }
-    if (!symtab || !strtab) return 0;
-    for (int i=1; i<500; i++) { // Simple bounded linear search
-        if (symtab[i].st_name) {
-            if (strcmp(strtab + symtab[i].st_name, sym_name) == 0) {
-                return load_base + symtab[i].st_value;
-            }
-        }
-    }
-    return 0;
-}
-
-static void resolve_dynamic_links(const uint8_t* elf_data) {
-    extern void com1_print(const char*);
-    extern void com1_print_hex(uint32_t);
-
-    Elf32_Ehdr* hdr = (Elf32_Ehdr*)elf_data;
-    Elf32_Phdr* phdrs = (Elf32_Phdr*)(elf_data + hdr->e_phoff);
-    Elf32_Dyn* dyn = 0;
-    for (int i=0; i<hdr->e_phnum; i++) {
-        if (phdrs[i].p_type == PT_DYNAMIC) {
-            // For non-PIE executable, p_offset points to the data in the file
-            dyn = (Elf32_Dyn*)(elf_data + phdrs[i].p_offset);
-            break;
-        }
-    }
-    if (!dyn) return;
-
-    // We found a dynamic section! Let's load our shared library.
-    uint32_t libc_base = 0x20000000;
-    load_shared_library("libc.so", libc_base);
-    com1_print("[ELF] libc.so loaded at 0x20000000\n");
-
-    Elf32_Sym* symtab = 0;
-    const char* strtab = 0;
-    Elf32_Rel* jmprel = 0;
-    uint32_t pltrelsz = 0;
-
-    for (; dyn->d_tag != DT_NULL; dyn++) {
-        // Since we already mapped the executable into memory, d_ptr is a virtual address
-        if (dyn->d_tag == DT_SYMTAB) symtab = (Elf32_Sym*)dyn->d_un.d_ptr;
-        if (dyn->d_tag == DT_STRTAB) strtab = (const char*)dyn->d_un.d_ptr;
-        if (dyn->d_tag == DT_JMPREL) jmprel = (Elf32_Rel*)dyn->d_un.d_ptr;
-        if (dyn->d_tag == DT_PLTRELSZ) pltrelsz = dyn->d_un.d_val;
-    }
-
-    com1_print("[ELF] symtab="); com1_print_hex((uint32_t)symtab);
-    com1_print(" strtab="); com1_print_hex((uint32_t)strtab);
-    com1_print(" jmprel="); com1_print_hex((uint32_t)jmprel);
-    com1_print(" pltrelsz="); com1_print_hex(pltrelsz); com1_print("\n");
-
-    if (jmprel && symtab && strtab) {
-        int count = pltrelsz / sizeof(Elf32_Rel);
-        for (int i=0; i<count; i++) {
-            uint32_t sym_idx = ELF32_R_SYM(jmprel[i].r_info);
-            const char* name = strtab + symtab[sym_idx].st_name;
-            uint32_t addr = find_sym_in_lib("libc.so", name, libc_base);
-            com1_print("[ELF] PLT["); com1_print_hex(i);
-            com1_print("] offset="); com1_print_hex(jmprel[i].r_offset);
-            com1_print(" sym="); com1_print(name ? name : "?");
-            com1_print(" -> "); com1_print_hex(addr); com1_print("\n");
-            if (addr) {
-                uint32_t* target = (uint32_t*)jmprel[i].r_offset; // Virtual address
-                *target = addr;
-            }
-        }
-    }
-}
-
-
 int elf_load_and_run(const char* filename, const char* args_str) {
     size_t file_size;
     const uint8_t* elf_data = (const uint8_t*)tar_get_file(filename, &file_size);
@@ -480,8 +304,6 @@ int elf_load_and_run(const char* filename, const char* args_str) {
         } // User, R/W
     }
 
-    // Resolve dynamic links while loader mappings are still writable.
-    resolve_dynamic_links(elf_data);
     if (!elf_apply_segment_permissions(validated_phdrs, header->e_phnum)) {
         paging_switch_directory(old_dir);
         paging_destroy_directory(new_dir);
@@ -577,8 +399,6 @@ int task_exec(const char* filename, const char* args_str, struct registers* regs
         }
     }
 
-    // Resolve dynamic links while loader mappings are still writable.
-    resolve_dynamic_links(elf_data);
     if (!elf_apply_segment_permissions(validated_phdrs, header->e_phnum)) {
         paging_switch_directory(old_dir);
         paging_destroy_directory(new_dir);
