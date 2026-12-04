@@ -859,27 +859,45 @@ void kernel_main(uint32_t magic, uint32_t mb2_addr) {
         int using_gif = (gif_splash_play() == 0);
         int using_bsp = !using_gif && (bsplash_play() == 0);
 
-        if (using_gif) {
-            while (gif_splash_is_playing()) {
-                int adv = gif_splash_tick();
-                if (adv) {
-                    /* New frame was blitted — draw mouse and present */
-                    wm_draw_mouse();
-                    vesa_swap_buffers();
-                    gif_splash_reset_tick();
+        if (using_gif || using_bsp) {
+            /* A boot animation must never block OS startup indefinitely.
+             * Bound it by both elapsed PIT ticks and a spin budget so a
+             * broken/missing timer or malformed looping GIF cannot hang boot. */
+            extern uint32_t pit_get_ticks(void);
+            uint32_t splash_start = pit_get_ticks();
+            uint32_t splash_budget = 10000000u;
+            if (using_gif) {
+                while (gif_splash_is_playing() &&
+                       (uint32_t)(pit_get_ticks() - splash_start) < 300u &&
+                       splash_budget--) {
+                    int adv = gif_splash_tick();
+                    if (adv) {
+                        wm_draw_mouse();
+                        vesa_swap_buffers();
+                        gif_splash_reset_tick();
+                    }
+                    if (keyboard_has_key()) gif_splash_stop();
                 }
-                if (keyboard_has_key()) gif_splash_stop();
-            }
-        } else if (using_bsp) {
-            while (bsplash_is_playing()) {
-                int adv = bsplash_tick();
-                if (adv) {
-                    /* New frame was blitted — draw mouse and present */
-                    wm_draw_mouse();
-                    vesa_swap_buffers();
-                    bsplash_reset_tick();
+                if (gif_splash_is_playing()) {
+                    gif_splash_stop();
+                    com1_print("[BOOTDIAG] GIF splash stopped at boot time limit.\n");
                 }
-                if (keyboard_has_key()) bsplash_stop();
+            } else {
+                while (bsplash_is_playing() &&
+                       (uint32_t)(pit_get_ticks() - splash_start) < 300u &&
+                       splash_budget--) {
+                    int adv = bsplash_tick();
+                    if (adv) {
+                        wm_draw_mouse();
+                        vesa_swap_buffers();
+                        bsplash_reset_tick();
+                    }
+                    if (keyboard_has_key()) bsplash_stop();
+                }
+                if (bsplash_is_playing()) {
+                    bsplash_stop();
+                    com1_print("[BOOTDIAG] Bitmap splash stopped at boot time limit.\n");
+                }
             }
         } else {
             /* No splash file — show brief text splash */
