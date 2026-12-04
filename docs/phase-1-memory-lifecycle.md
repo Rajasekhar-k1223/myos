@@ -1,0 +1,38 @@
+# Phase 1 memory and task lifetime rules
+
+This note records the invariants implemented on `phase-1/kernel-stability`.
+
+## Task termination
+
+- `task_exit()` marks the current task `TASK_ZOMBIE`; it does not make the slot reusable.
+- The scheduler changes the per-CPU current-task index and CR3 while holding the scheduler lock.
+- A reaper selects a zombie only when its CPU field is `-1` and no entry in `current_tasks[]` refers to it.
+- The reaper marks the slot `TASK_REAPING`, releases the scheduler lock, releases the private address space, then marks the slot `TASK_DEAD`.
+- Kernel threads share the kernel page directory; that directory is never destroyed by task reaping.
+- Task stacks are embedded in their task control blocks, so a slot is not reusable until the old context has stopped executing.
+
+## User address-space teardown
+
+- A process directory owns its private page-table frames and user mappings.
+- Kernel page tables shared by pointer with the kernel directory are not freed.
+- Every user mapping shared by a directory clone is reference-counted, including read-only mappings.
+- Writable mappings shared by fork are marked copy-on-write; read-only mappings remain read-only.
+- A mapping with a positive shared-frame reference count releases one reference. A private user mapping without a shared reference releases its frame directly.
+- Teardown rejects the kernel directory and the currently loaded CR3.
+
+## ELF load and exec rollback
+
+- A failed ELF load switches back to the previous CR3 before destroying the partially built directory.
+- If task creation fails after a successful load, the unused directory is destroyed.
+- Successful exec switches to the new directory before releasing the replaced private directory.
+
+## waitpid scheduling
+
+- `TASK_WAITING` is distinct from timed `TASK_SLEEPING`; timer ticks must not wake a waitpid task.
+- A waiter relinquishes CPU ownership before scheduling.
+- Child exit wakes only tasks in `TASK_WAITING` for that PID.
+- Calling waitpid after the child has already entered zombie/reaping state returns immediately.
+
+## Validation status
+
+QEMU boot/SMP runtime tests remain intentionally deferred until the development phase is complete, as requested. The normal build/ISO CI is still expected to run on pushes; no runtime correctness claim is made by this document.
